@@ -8,6 +8,8 @@ La aplicación está desarrollada con Laravel y Livewire y se ejecuta en un úni
 
 ## Requisitos
 
+En **Proyectos**, escribe al menos dos caracteres del nombre, apellido o correo del usuario para obtener sugerencias y pulsa **Filtrar** después de seleccionarlo. Puedes consultar proyectos propios, compartidos o ambos. El listado muestra el nombre y correo del propietario; **Ver detalles** abre la ficha con descripción, compilador, fechas disponibles, papelera, colaboradores y permisos, invitaciones vigentes y auditoría. El historial puede estar incompleto por la retención de Overleaf. Los datos que no estén registrados se indican como no disponibles.
+
 - Docker Engine y Docker Compose v2 en el servidor de despliegue.
 - Overleaf funcionando y su contenedor MongoDB accesible desde una red Docker compartida.
 - Nombre de esa red, dirección de MongoDB, base de datos y replica set.

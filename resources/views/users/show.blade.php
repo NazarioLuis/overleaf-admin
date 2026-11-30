@@ -15,7 +15,7 @@
             <thead><tr><th>Proyecto</th><th>Permiso observado</th><th>Papelera</th><th>Modificación</th></tr></thead>
             <tbody>
                 @forelse($projects as $project)
-                    <tr><td>{{ $project['name'] ?? 'Sin nombre' }}</td><td>{{ \App\Overleaf\Catalog::permissions($project, (string) $user['_id']) }}</td><td><x-project-trash :project="$project" :user-id="$user['_id']" /></td><td>{{ \App\Overleaf\Catalog::date($project['lastUpdated'] ?? null) }}</td></tr>
+                    <tr><td><a href="{{ route('projects.show', (string) $project['_id']) }}">{{ $project['name'] ?? 'Sin nombre' }}</a></td><td>{{ \App\Overleaf\Catalog::permissions($project, (string) $user['_id']) }}</td><td><x-project-trash :project="$project" :user-id="$user['_id']" /></td><td>{{ \App\Overleaf\Catalog::date($project['lastUpdated'] ?? null) }}</td></tr>
                 @empty
                     <tr><td colspan="4">Sin proyectos asociados</td></tr>
                 @endforelse

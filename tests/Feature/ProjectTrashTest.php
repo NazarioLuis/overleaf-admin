@@ -37,11 +37,12 @@ final class ProjectTrashTest extends TestCase
         $owner = new ObjectId;
         $this->actingAs(new OverleafAdmin('507f1f77bcf86cd799439011', 'admin@example.test', 'Ana'));
         $reader = Mockery::mock(Reader::class);
+        $reader->shouldReceive('find')->with('users', Mockery::any(), Mockery::any())->andReturn([['_id' => $owner, 'first_name' => 'Ana', 'last_name' => 'Gomez', 'email' => 'ana@example.test']]);
         $reader->shouldReceive('find')->with('projects', [], Mockery::on(fn ($options) => ($options['projection']['trashed'] ?? 0) === 1))
             ->andReturn([['_id' => new ObjectId, 'name' => 'Proyecto en papelera', 'owner_ref' => $owner, 'trashed' => [$owner]]]);
         $reader->shouldReceive('count')->with('projects', [])->andReturn(1);
         $this->app->instance(Reader::class, $reader);
-        $this->get('/proyectos')->assertOk()->assertSee('En papelera del propietario')->assertSee('En papelera de 1 usuario');
+        $this->get('/proyectos')->assertOk()->assertSee('Ana Gomez')->assertSee('Ver detalles')->assertSee('En papelera del propietario')->assertSee('En papelera de 1 usuario');
     }
 
     public function test_user_trash_badge_does_not_confuse_collaborator_with_owner(): void

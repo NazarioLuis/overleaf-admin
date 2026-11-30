@@ -17,7 +17,47 @@ final class Catalog
 
     public const MEMBERS = ['collaberator_refs' => 'Edición', 'readOnly_refs' => 'Lectura', 'reviewer_refs' => 'Revisión', 'tokenAccessReadAndWrite_refs' => 'Edición mediante enlace', 'tokenAccessReadOnly_refs' => 'Lectura mediante enlace'];
 
+    public const IDENTITY_FIELDS = ['_id' => 1, 'first_name' => 1, 'last_name' => 1, 'email' => 1];
+
     public function __construct(private Reader $db) {}
+
+    public static function userName(?array $user): string
+    {
+        return trim(($user['first_name'] ?? '').' '.($user['last_name'] ?? '')) ?: ($user['email'] ?? 'Usuario no disponible');
+    }
+
+    public function identities(array $ids): array
+    {
+        $unique = [];
+        foreach ($ids as $id) {
+            if ($id instanceof ObjectId || (is_string($id) && preg_match('/^[a-f0-9]{24}$/iD', $id))) {
+                $unique[(string) $id] = $id instanceof ObjectId ? $id : new ObjectId($id);
+            }
+        }
+        if (! $unique) {
+            return [];
+        }
+        $users = $this->db->find('users', ['_id' => ['$in' => array_values($unique)]], ['projection' => self::IDENTITY_FIELDS, 'limit' => count($unique)]);
+        $result = [];
+        foreach ($users as $user) {
+            $result[(string) $user['_id']] = array_intersect_key($user, self::IDENTITY_FIELDS);
+        }
+
+        return $result;
+    }
+
+    public function suggestions(string $query): array
+    {
+        $terms = preg_split('/\s+/u', trim($query), -1, PREG_SPLIT_NO_EMPTY);
+        if (mb_strlen(trim($query)) < 2) {
+            return [];
+        }
+        $parts = array_map(fn ($term) => $this->userFilter(['search' => $term]), $terms);
+        $filter = count($parts) === 1 ? $parts[0] : ['$and' => $parts];
+        $users = $this->db->find('users', $filter, ['projection' => self::IDENTITY_FIELDS, 'sort' => ['first_name' => 1, 'last_name' => 1, 'email' => 1], 'limit' => 10]);
+
+        return array_map(fn ($user) => ['id' => (string) $user['_id'], 'name' => self::userName($user), 'email' => $user['email'] ?? ''], $users);
+    }
 
     public static function date(mixed $value): string
     {
@@ -148,7 +188,13 @@ final class Catalog
         if (preg_match('/^[a-f0-9]{24}$/iD', $user)) {
             $ids = [new ObjectId($user)];
         } else {
-            $users = $this->db->find('users', $this->userFilter(['search' => $user]), ['projection' => ['_id' => 1], 'limit' => 51]);
+            $exactEmail = filter_var($user, FILTER_VALIDATE_EMAIL) !== false;
+            $query = $exactEmail ? ['email' => mb_strtolower($user)] : $this->userFilter(['search' => $user]);
+            $options = ['projection' => ['_id' => 1], 'limit' => 51];
+            if ($exactEmail) {
+                $options['collation'] = ['locale' => 'en', 'strength' => 2];
+            }
+            $users = $this->db->find('users', $query, $options);
             if (count($users) > 50) {
                 throw ValidationException::withMessages(['user' => 'Coinciden más de 50 usuarios. Escribe un correo o nombre más específico.']);
             }
@@ -170,7 +216,49 @@ final class Catalog
     {
         $filter = $this->projectFilter($filters['user'] ?? '', $filters['membership'] ?? 'owner');
 
-        return (new LengthAwarePaginator($this->db->find('projects', $filter, ['projection' => self::PROJECT_FIELDS, 'sort' => ['lastUpdated' => -1, '_id' => -1], 'limit' => 25, 'skip' => (max(1, $page) - 1) * 25]), $this->db->count('projects', $filter), 25, $page, ['path' => request()->url()]))->appends($filters);
+        $projects = $this->db->find('projects', $filter, ['projection' => self::PROJECT_FIELDS, 'sort' => ['lastUpdated' => -1, '_id' => -1], 'limit' => 25, 'skip' => (max(1, $page) - 1) * 25]);
+        $owners = $this->identities(array_column($projects, 'owner_ref'));
+        foreach ($projects as &$project) {
+            $project['_owner'] = $owners[(string) ($project['owner_ref'] ?? '')] ?? null;
+        }
+        unset($project);
+
+        return (new LengthAwarePaginator($projects, $this->db->count('projects', $filter), 25, $page, ['path' => request()->url()]))->appends($filters);
+    }
+
+    public function projectDetails(string $id, array $pages = []): ?array
+    {
+        $objectId = new ObjectId($id);
+        $project = $this->db->one('projects', ['_id' => $objectId], ['projection' => self::PROJECT_FIELDS + [
+            'description' => 1, 'compiler' => 1, 'spellCheckLanguage' => 1, 'readOnly' => 1, 'lastUpdatedBy' => 1,
+        ]]);
+        if (! $project) {
+            return null;
+        }
+        $memberIds = [];
+        foreach (array_keys(self::MEMBERS) as $field) {
+            foreach ($project[$field] ?? [] as $memberId) {
+                $memberIds[(string) $memberId] = $memberId;
+            }
+        }
+        unset($memberIds[(string) ($project['owner_ref'] ?? '')]);
+        $memberPage = $pages['members_page'] ?? 1;
+        $visibleIds = array_slice(array_values($memberIds), ($memberPage - 1) * 25, 25);
+        $inviteFilter = ['projectId' => $objectId, 'expires' => ['$gt' => new UTCDateTime(now())]];
+        $invitePage = $pages['invites_page'] ?? 1;
+        $auditPage = $pages['audit_page'] ?? 1;
+        $invitations = $this->db->find('projectInvites', $inviteFilter, ['projection' => ['email' => 1, 'privileges' => 1, 'createdAt' => 1, 'expires' => 1, 'sendingUserId' => 1], 'sort' => ['createdAt' => -1, '_id' => -1], 'limit' => 25, 'skip' => ($invitePage - 1) * 25]);
+        $audit = $this->db->find('projectAuditLogEntries', ['projectId' => $objectId], ['projection' => ['operation' => 1, 'timestamp' => 1, 'initiatorId' => 1, 'ipAddress' => 1, 'info.collaboratorEmail' => 1, 'info.privileges' => 1, 'info.role' => 1], 'sort' => ['timestamp' => -1, '_id' => -1], 'limit' => 25, 'skip' => ($auditPage - 1) * 25]);
+        $people = $this->identities([...$visibleIds, $project['owner_ref'] ?? null, $project['lastUpdatedBy'] ?? null, ...array_column($invitations, 'sendingUserId'), ...array_column($audit, 'initiatorId')]);
+        $members = array_map(fn ($memberId) => ['id' => (string) $memberId, 'user' => $people[(string) $memberId] ?? null, 'permissions' => self::permissions($project, (string) $memberId)], $visibleIds);
+        $paginate = fn ($items, $total, $page, $name) => (new LengthAwarePaginator($items, $total, 25, $page, ['path' => request()->url(), 'pageName' => $name]))->appends(request()->query());
+
+        return compact('project', 'people') + [
+            'owner' => $people[(string) ($project['owner_ref'] ?? '')] ?? null,
+            'members' => $paginate($members, count($memberIds), $memberPage, 'members_page'),
+            'invitations' => $paginate($invitations, $this->db->count('projectInvites', $inviteFilter), $invitePage, 'invites_page'),
+            'audit' => $paginate($audit, $this->db->count('projectAuditLogEntries', ['projectId' => $objectId]), $auditPage, 'audit_page'),
+        ];
     }
 
     public static function permissions(array $project, string $userId): string

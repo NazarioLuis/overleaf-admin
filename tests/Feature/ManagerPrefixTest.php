@@ -85,4 +85,13 @@ final class ManagerPrefixTest extends TestCase
         $this->get('http://manager.internal/login')->assertOk()->assertSee('action="http://manager.internal/login"', false)
             ->assertDontSee('https://latex.facitec.edu.py/manager/login', false);
     }
+
+    public function test_project_autocomplete_uses_manager_prefix(): void
+    {
+        $this->post('http://manager.internal/login', ['email' => 'admin@example.test', 'password' => 'Example-secure-42'])->assertRedirect();
+        Auth::forgetGuards();
+        $this->get('http://manager.internal/proyectos')->assertOk()->assertSee('data-user-autocomplete="https://latex.facitec.edu.py/manager/usuarios/sugerencias"', false);
+        Auth::forgetGuards();
+        $this->getJson('http://manager.internal/usuarios/sugerencias?q=Ana')->assertOk()->assertExactJson(['users' => []]);
+    }
 }

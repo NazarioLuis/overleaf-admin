@@ -31,5 +31,6 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('exports', fn (Request $request) => Limit::perMinute(3)->by((string) Auth::id()));
         RateLimiter::for('project-deletion', fn (Request $request) => Limit::perMinutes(2, 5)->by((string) Auth::id()));
         RateLimiter::for('user-administration', fn (Request $request) => Limit::perMinutes(2, 5)->by((string) Auth::id()));
+        RateLimiter::for('user-suggestions', fn (Request $request) => Limit::perMinute(90)->by((string) Auth::id()));
     }
 }

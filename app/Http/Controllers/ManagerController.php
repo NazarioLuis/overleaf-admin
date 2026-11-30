@@ -30,10 +30,29 @@ final class ManagerController extends Controller
 
     public function projects(Request $request, Catalog $catalog)
     {
-        $filters = $request->validate(['user' => 'nullable|string|max:120', 'membership' => 'nullable|in:owner,shared,all', 'page' => 'nullable|integer|min:1|max:1000000']);
+        $filters = $request->validate(['user' => 'nullable|string|max:254', 'membership' => 'nullable|in:owner,shared,all', 'page' => 'nullable|integer|min:1|max:1000000']);
         $filters['membership'] = $filters['membership'] ?? 'owner';
 
-        return view('projects', ['projects' => $catalog->projects((int) ($filters['page'] ?? 1), $filters), 'filters' => $filters]);
+        $selected = preg_match('/^[a-f0-9]{24}$/iD', $filters['user'] ?? '') ? $catalog->user($filters['user']) : null;
+
+        return view('projects', ['projects' => $catalog->projects((int) ($filters['page'] ?? 1), $filters), 'filters' => $filters, 'userInput' => $selected['email'] ?? ($filters['user'] ?? '')]);
+    }
+
+    public function userSuggestions(Request $request, Catalog $catalog)
+    {
+        $input = $request->validate(['q' => 'nullable|string|max:120']);
+
+        return response()->json(['users' => $catalog->suggestions($input['q'] ?? '')]);
+    }
+
+    public function project(Request $request, Catalog $catalog, string $id)
+    {
+        $pages = $request->validate(['members_page' => 'nullable|integer|min:1|max:1000000', 'invites_page' => 'nullable|integer|min:1|max:1000000', 'audit_page' => 'nullable|integer|min:1|max:1000000']);
+        $data = $catalog->projectDetails($id, array_filter($pages, fn ($value) => $value !== null));
+        abort_unless($data, 404);
+        Audit::record('project_view', $id);
+
+        return view('projects.show', $data);
     }
 
     public function audit()

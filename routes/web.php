@@ -15,11 +15,13 @@ Route::middleware('overleaf.admin')->group(function () {
     Route::get('/', [ManagerController::class, 'dashboard'])->name('dashboard');
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
     Route::get('/usuarios', [ManagerController::class, 'users'])->name('users');
+    Route::get('/usuarios/sugerencias', [ManagerController::class, 'userSuggestions'])->middleware('throttle:user-suggestions')->name('users.suggestions');
     Route::get('/usuarios/exportar/{format}', ExportController::class)->whereIn('format', ['csv', 'xlsx'])->middleware('throttle:exports')->name('users.export');
     Route::get('/usuarios/{id}', [ManagerController::class, 'user'])->where('id', '[a-fA-F0-9]{24}')->name('users.show');
     Route::get('/usuarios/{id}/administrar/{action}', [UserAdministrationController::class, 'confirm'])->where('id', '[a-fA-F0-9]{24}')->whereIn('action', ['delete', 'suspend', 'resume'])->name('users.admin.confirm');
     Route::post('/usuarios/{id}/administrar/{action}', [UserAdministrationController::class, 'execute'])->where('id', '[a-fA-F0-9]{24}')->whereIn('action', ['delete', 'suspend', 'resume'])->middleware('throttle:user-administration')->name('users.admin.execute');
     Route::get('/proyectos', [ManagerController::class, 'projects'])->name('projects');
+    Route::get('/proyectos/{id}', [ManagerController::class, 'project'])->where('id', '[a-fA-F0-9]{24}')->name('projects.show');
     Route::get('/proyectos/{id}/eliminar', [ProjectDeletionController::class, 'confirm'])->where('id', '[a-fA-F0-9]{24}')->name('projects.delete');
     Route::delete('/proyectos/{id}', [ProjectDeletionController::class, 'destroy'])->where('id', '[a-fA-F0-9]{24}')->middleware('throttle:project-deletion')->name('projects.destroy');
     Route::get('/auditoria', [ManagerController::class, 'audit'])->name('audit');

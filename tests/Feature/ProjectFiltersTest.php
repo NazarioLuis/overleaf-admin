@@ -35,7 +35,7 @@ final class ProjectFiltersTest extends TestCase
     {
         $id = new ObjectId;
         $reader = Mockery::mock(Reader::class);
-        $reader->shouldReceive('find')->once()->with('users', Mockery::on(fn ($filter) => $filter['$or'][2]['email']->getPattern() === 'ana@example\\.test'), ['projection' => ['_id' => 1], 'limit' => 51])->andReturn([['_id' => $id]]);
+        $reader->shouldReceive('find')->once()->with('users', ['email' => 'ana@example.test'], ['projection' => ['_id' => 1], 'limit' => 51, 'collation' => ['locale' => 'en', 'strength' => 2]])->andReturn([['_id' => $id]]);
         $filter = (new Catalog($reader))->projectFilter('ana@example.test');
         $this->assertSame((string) $id, (string) $filter['owner_ref']['$in'][0]);
     }
@@ -61,6 +61,7 @@ final class ProjectFiltersTest extends TestCase
         $id = new ObjectId;
         $reader = Mockery::mock(Reader::class);
         $check = fn ($filter) => (string) $filter['$or'][0]['owner_ref']['$in'][0] === (string) $id;
+        $reader->shouldReceive('one')->with('users', Mockery::any(), Mockery::any())->andReturn(['_id' => $id, 'email' => 'ana@example.test']);
         $reader->shouldReceive('find')->with('projects', Mockery::on($check), Mockery::type('array'))->andReturn([]);
         $reader->shouldReceive('count')->with('projects', Mockery::on($check))->andReturn(60);
         $this->app->instance(Reader::class, $reader);
