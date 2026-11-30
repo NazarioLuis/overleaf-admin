@@ -25,6 +25,9 @@
         <footer>Overleaf Manager <span>Zona horaria: {{ config('app.timezone') }}</span></footer>
     </div>
 </div>
-@livewireScripts
+@livewireScriptConfig
+<script>
+    window.livewireScriptConfig.uri = @js(url('/livewire/update'));
+</script>
 </body>
 </html>

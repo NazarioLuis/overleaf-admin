@@ -4,7 +4,7 @@ Fecha: 27/11/2026. Entorno local Windows, PHP 8.2.35. No se modificó la instala
 
 | Comprobación | Resultado y alcance |
 | --- | --- |
-| PHPUnit 11.5.58 | **48 pruebas, 200 aserciones** correctas tras añadir eliminación administrativa. SQLite en memoria, lector MongoDB y HTTP de Overleaf simulados; BSON usa la extensión oficial real. |
+| PHPUnit 11.5.58 | **52 pruebas, 225 aserciones** correctas tras añadir soporte de prefijo `/manager`. SQLite en memoria, lector MongoDB y HTTP de Overleaf simulados; BSON usa la extensión oficial real. |
 | Autenticación | Login administrativo, credenciales incorrectas, usuario normal, usuario eliminado, versión desconocida, suspensión, reconfirmación, cuentas de espera, MFA, identidades externas, SSO administrado y roles parciales. |
 | Sesiones y autorización | Rotación de sesión y ausencia de hashes en ella; revocación administrativa en petición siguiente y en petición HTTP real al endpoint Livewire. Sin tabla local de usuarios. |
 | Seguridad HTTP | CSRF activado expresamente para su prueba; límite de intentos, rutas protegidas y ausencia de registro/recuperación pública. Un fallo simulado de conexión retorna 503 sin mostrar URI. |
@@ -38,3 +38,11 @@ Se añadió la confirmación y eliminación de proyectos ajenos mediante HTTP a 
 Se añadieron 15 pruebas con HTTP simulado que cubren éxito sobre un proyecto ajeno, modo de solo lectura, invitado, contraseña incorrecta, revocación administrativa, ID incorrecto, cambio de propietario, caducidad, manipulación de confirmación, denegación remota, MFA/redirección adicional, HTML engañoso, CSRF, rechazo de envío de credenciales por HTTP, exclusión de operaciones simultáneas y limitación de intentos. Las peticiones no simuladas se bloquean durante estas pruebas. Suite completa: **48 pruebas, 200 aserciones** correctas. Recursos compilados y plantillas Blade verificadas.
 
 Pendiente: verificar el login, los tokens CSRF, `DELETE /Project/{id}` y los efectos del borrado en la instancia real de CE 6.3.4. Se revisaron las rutas y el flujo de eliminación de la rama pública principal, además de la autorización de la versión instalada disponible en el informe local; no se presume equivalencia exacta entre versiones. No se modificaron proyectos reales ni contenedores de Overleaf.
+
+## Ampliación del 30/11/2026: acceso bajo `/manager`
+
+Se reconoce `X-Forwarded-Prefix` solo desde los proxies configurados como fiables. Las redirecciones de acceso utilizan la ruta nombrada y Livewire se integra mediante Vite con `@livewireScriptConfig`, fijando su URL de actualización mediante el generador de URLs de Laravel. El ejemplo de entorno incorpora `SESSION_PATH`, y el README documenta Nginx, cookies y reconstrucción para el despliegue bajo un prefijo.
+
+Cuatro pruebas adicionales simulan el comportamiento de un proxy que retira `/manager` antes de enviar la petición: formulario de acceso, recursos, ruta de cookie, login/logout, navegación, configuración y actualización HTTP de Livewire, revocación administrativa durante esas actualizaciones y rechazo de encabezados de un proxy no fiable. La suite completa pasa con **52 pruebas y 225 aserciones**. Los casos anteriores también mantienen la compatibilidad con despliegues en la raíz del dominio. La compilación Vite finaliza correctamente.
+
+En Chrome headless, un servidor temporal local que simula la retirada del prefijo y utiliza un lector MongoDB de prueba cargó `/manager/usuarios`, CSS y JavaScript bajo `/manager/build/`, e inicializó un componente Livewire. Al escribir en el campo de búsqueda, el navegador recibió HTTP 200 desde `/manager/livewire/update`, sin excepciones JavaScript. El servidor temporal y los scripts están fuera de `public`, excluidos del contexto Docker y del repositorio. Esta comprobación no incluye el Nginx remoto ni la instancia real de Overleaf.

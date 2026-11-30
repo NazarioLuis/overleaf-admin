@@ -1,4 +1,11 @@
 import Chart from 'chart.js/auto';
+import { Livewire } from '../../vendor/livewire/livewire/dist/livewire.esm';
+
+// Load Livewire through Vite so both its assets and update requests respect
+// the URL prefix supplied by a trusted reverse proxy.
+if (window.livewireScriptConfig) {
+    Livewire.start();
+}
 
 const canvas = document.getElementById('registrations-chart');
 const data = document.getElementById('registrations-data');

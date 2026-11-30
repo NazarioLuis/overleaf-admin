@@ -116,6 +116,59 @@ Si el proxy está en otro contenedor de la red compartida, usar como destino `ht
 
 Para una prueba local mediante HTTP, cambiar `APP_URL=http://127.0.0.1:8085` y `SESSION_SECURE_COOKIE=false`. La eliminación de proyectos sigue requiriendo que `OVERLEAF_BASE_URL` use HTTPS.
 
+### Acceso bajo `/manager` en el mismo dominio de Overleaf
+
+Para usar `https://latex.facitec.edu.py/manager/`, mantener el `location /` de Overleaf y añadir estos bloques al mismo servidor HTTPS de Nginx. Este ejemplo supone que el puerto del Manager está disponible en `192.168.0.200:8085`:
+
+```nginx
+location = /manager {
+    return 301 /manager/;
+}
+
+location ^~ /manager/ {
+    proxy_pass http://192.168.0.200:8085/;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Port $server_port;
+    proxy_set_header X-Forwarded-Prefix /manager;
+    proxy_connect_timeout 60s;
+    proxy_read_timeout 120s;
+    proxy_send_timeout 120s;
+}
+```
+
+La barra final de `proxy_pass` retira `/manager/` de la petición enviada a Apache. Laravel recibe ese prefijo mediante `X-Forwarded-Prefix` exclusivamente desde los proxies de confianza y lo utiliza al generar enlaces, formularios, recursos y redirecciones. Livewire se incluye en los recursos compilados con Vite y sus actualizaciones también apuntan a `/manager/livewire/update`; no se necesitan ubicaciones públicas adicionales para `/livewire` ni `/build`.
+
+Configurar el `.env` del Manager:
+
+```env
+APP_URL=https://latex.facitec.edu.py/manager
+OVERLEAF_BASE_URL=https://latex.facitec.edu.py
+SESSION_PATH=/manager
+SESSION_SECURE_COOKIE=true
+MANAGER_PORT=8085
+TRUSTED_PROXIES=IP_O_CIDR_DEL_PROXY
+```
+
+Sustituir `IP_O_CIDR_DEL_PROXY` por la dirección desde la que Laravel recibe realmente las conexiones de Nginx; según la red Docker puede ser su gateway. Si Nginx está en otra máquina, enlazar `MANAGER_BIND` con la IP privada real del host Docker (en este ejemplo `192.168.0.200`) y permitir ese puerto desde el proxy. Si ambos están en el mismo host, se puede conservar `MANAGER_BIND=127.0.0.1` y usar `proxy_pass http://127.0.0.1:8085/;`.
+
+Después de obtener los cambios del código y configurar `.env`:
+
+```sh
+docker compose up -d --build --force-recreate
+```
+
+En el servidor Nginx:
+
+```sh
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+La aplicación también funciona en la raíz de un dominio si no se envía un prefijo. Para ese despliegue, usar `SESSION_PATH=/`.
+
 ### 4. Iniciar y verificar
 
 ```sh
