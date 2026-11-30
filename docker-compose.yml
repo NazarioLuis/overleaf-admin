@@ -1,0 +1,28 @@
+name: overleaf-manager
+
+services:
+  overleaf-manager:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: overleaf-manager
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "${MANAGER_BIND:-127.0.0.1}:${MANAGER_PORT:-8085}:80"
+    volumes:
+      - manager_storage:/var/www/html/storage
+    networks:
+      - overleaf_network
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+
+networks:
+  overleaf_network:
+    external: true
+    name: ${OVERLEAF_DOCKER_NETWORK:-overleaf_default}
+
+volumes:
+  manager_storage:

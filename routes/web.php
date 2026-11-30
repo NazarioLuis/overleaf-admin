@@ -1,0 +1,23 @@
+<?php
+
+use App\Http\Controllers\ExportController;
+use App\Http\Controllers\HealthController;
+use App\Http\Controllers\LoginController;
+use App\Http\Controllers\ManagerController;
+use App\Http\Controllers\ProjectDeletionController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/up', HealthController::class)->withoutMiddleware('web');
+Route::get('/login', [LoginController::class, 'create'])->name('login');
+Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login');
+Route::middleware('overleaf.admin')->group(function () {
+    Route::get('/', [ManagerController::class, 'dashboard'])->name('dashboard');
+    Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
+    Route::get('/usuarios', [ManagerController::class, 'users'])->name('users');
+    Route::get('/usuarios/exportar/{format}', ExportController::class)->whereIn('format', ['csv', 'xlsx'])->middleware('throttle:exports')->name('users.export');
+    Route::get('/usuarios/{id}', [ManagerController::class, 'user'])->where('id', '[a-fA-F0-9]{24}')->name('users.show');
+    Route::get('/proyectos', [ManagerController::class, 'projects'])->name('projects');
+    Route::get('/proyectos/{id}/eliminar', [ProjectDeletionController::class, 'confirm'])->where('id', '[a-fA-F0-9]{24}')->name('projects.delete');
+    Route::delete('/proyectos/{id}', [ProjectDeletionController::class, 'destroy'])->where('id', '[a-fA-F0-9]{24}')->middleware('throttle:project-deletion')->name('projects.destroy');
+    Route::get('/auditoria', [ManagerController::class, 'audit'])->name('audit');
+});

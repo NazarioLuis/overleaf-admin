@@ -1,0 +1,171 @@
+# Overleaf Manager
+
+Overleaf Manager es un panel web para administrar una instalación existente de **Overleaf Community Edition 6.3.4 con MongoDB 8.0**. Permite consultar usuarios, proyectos, colaboradores, invitaciones y actividad; visualizar estadísticas; exportar usuarios a CSV o Excel y solicitar la eliminación de proyectos, incluidos los de otros usuarios, con una cuenta administradora.
+
+Se accede con el correo y la contraseña de un administrador existente de Overleaf. La integración actual contempla autenticación local simple, sin MFA ni autenticación externa. El Manager mantiene una sesión independiente y comprueba los permisos administrativos en cada solicitud.
+
+La aplicación está desarrollada con Laravel y Livewire y se ejecuta en un único contenedor PHP/Apache. Consulta el MongoDB existente de Overleaf y utiliza SQLite para sus sesiones, caché y auditoría. La eliminación de proyectos se solicita al propio Overleaf mediante HTTPS; el Manager no escribe directamente en MongoDB. Los recursos frontend se compilan al construir la imagen y no requieren un servidor Node en producción.
+
+## Requisitos
+
+- Docker Engine y Docker Compose v2 en el servidor de despliegue.
+- Overleaf funcionando y su contenedor MongoDB accesible desde una red Docker compartida.
+- Nombre de esa red, dirección de MongoDB, base de datos y replica set.
+- Un dominio con HTTPS y un proxy inverso para acceder al Manager en producción.
+
+El Compose del Manager es independiente. No crea otro MongoDB ni Redis, no monta el socket Docker y no necesita publicar el puerto de MongoDB ni modificar el Compose de Overleaf.
+
+## Levantar con Docker
+
+Ejecutar los comandos desde la raíz del proyecto en el servidor Linux donde funciona Overleaf.
+
+### 1. Crear el archivo de configuración
+
+Solo para la primera instalación:
+
+```sh
+cp .env.example .env
+```
+
+Editar `.env` con los valores del servidor:
+
+```env
+APP_NAME="Overleaf Manager"
+APP_ENV=production
+APP_DEBUG=false
+APP_KEY=
+APP_URL=https://manager.example.com
+APP_LOCALE=es
+APP_TIMEZONE=America/Asuncion
+
+DB_CONNECTION=sqlite
+DB_DATABASE=/var/www/html/storage/database.sqlite
+SESSION_DRIVER=database
+SESSION_CONNECTION=sqlite
+SESSION_SECURE_COOKIE=true
+CACHE_STORE=database
+DB_CACHE_CONNECTION=sqlite
+QUEUE_CONNECTION=sync
+
+OVERLEAF_BASE_URL=https://overleaf.example.com
+OVERLEAF_MONGODB_URI="mongodb://mongo:27017/sharelatex?replicaSet=overleaf"
+OVERLEAF_MONGODB_DATABASE=sharelatex
+OVERLEAF_DOCKER_NETWORK=overleaf_default
+OVERLEAF_VERSION=6.3.4
+OVERLEAF_LOCAL_AUTH_VERIFIED=true
+OVERLEAF_READ_ONLY=true
+
+MANAGER_BIND=127.0.0.1
+MANAGER_PORT=8085
+TRUSTED_PROXIES=
+```
+
+Sustituir los dominios de ejemplo. `OVERLEAF_DOCKER_NETWORK` debe coincidir con una red existente compartida con MongoDB. `mongo` debe ser un nombre resoluble en esa red; los hosts anunciados por el replica set también deben ser accesibles.
+
+Comprobar la red, utilizando su nombre real:
+
+```sh
+docker network inspect overleaf_default
+```
+
+Si MongoDB exige autenticación, configurar la URI con sus credenciales:
+
+```env
+OVERLEAF_MONGODB_URI="mongodb://USUARIO:CLAVE@mongo:27017/sharelatex?authSource=admin&replicaSet=overleaf"
+```
+
+La cuenta de MongoDB solo necesita permisos de lectura sobre `sharelatex`. Los caracteres reservados del usuario o la contraseña deben codificarse mediante percent encoding. No incluir credenciales reales en el repositorio.
+
+`OVERLEAF_LOCAL_AUTH_VERIFIED=true` corresponde a la instalación descrita de CE 6.3.4 con acceso local simple. Si cambia la versión o se habilitan controles adicionales de acceso, dejarlo en `false` hasta revisar la compatibilidad.
+
+### 2. Construir la imagen y generar APP_KEY
+
+```sh
+docker compose build
+docker compose run --rm --no-deps --entrypoint php overleaf-manager artisan key:generate --show
+```
+
+Copiar la clave mostrada, incluido el prefijo `base64:`, al valor `APP_KEY` de `.env`. Conservar esa misma clave en reinicios y actualizaciones. La aplicación no arranca sin una clave válida y no la regenera automáticamente.
+
+### 3. Configurar el acceso HTTPS
+
+Con la configuración predeterminada, el Manager escucha en `127.0.0.1:8085` del servidor. Ejemplo de Nginx en ese mismo servidor:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name manager.example.com;
+
+    ssl_certificate /ruta/fullchain.pem;
+    ssl_certificate_key /ruta/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:8085;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_read_timeout 120s;
+    }
+}
+```
+
+Ajustar el dominio y las rutas de los certificados. Configurar `TRUSTED_PROXIES` con la IP o CIDR desde la que Laravel recibe las conexiones del proxy; desde el host puede ser el gateway de la red Docker. Mantener `APP_URL` con HTTPS y `SESSION_SECURE_COOKIE=true`.
+
+Si el proxy está en otro contenedor de la red compartida, usar como destino `http://overleaf-manager:80`. Si está en otro servidor, configurar `MANAGER_BIND` con una IP accesible y permitir el puerto únicamente desde el proxy mediante el firewall.
+
+Para una prueba local mediante HTTP, cambiar `APP_URL=http://127.0.0.1:8085` y `SESSION_SECURE_COOKIE=false`. La eliminación de proyectos sigue requiriendo que `OVERLEAF_BASE_URL` use HTTPS.
+
+### 4. Iniciar y verificar
+
+```sh
+docker compose config --quiet
+docker compose up -d
+docker compose ps
+docker compose logs --tail=100 overleaf-manager
+curl --fail http://127.0.0.1:8085/up
+docker compose exec --user www-data overleaf-manager php artisan manager:check
+```
+
+Al iniciar, el contenedor crea SQLite si no existe, prepara los permisos y ejecuta únicamente las migraciones propias del Manager. El endpoint `/up` verifica la disponibilidad de Laravel y SQLite; `manager:check` comprueba además el acceso a MongoDB y la configuración de autenticación.
+
+Abrir la dirección configurada en `APP_URL` e ingresar con una cuenta administradora de Overleaf.
+
+## Habilitar la eliminación de proyectos
+
+De forma predeterminada, la aplicación está en modo de solo lectura. Para permitir que los administradores soliciten la eliminación de proyectos propios o ajenos:
+
+```env
+OVERLEAF_READ_ONLY=false
+```
+
+Aplicar el cambio:
+
+```sh
+docker compose up -d --force-recreate
+```
+
+La opción aparece en **Proyectos → Eliminar**. Exige confirmar el ID y la contraseña del administrador. Overleaf debe autorizar y ejecutar la operación; su configuración determina la retención y recuperación de los datos eliminados. La integración de eliminación está pendiente de validación contra la instancia real de CE 6.3.4.
+
+## Persistencia, actualizaciones y parada
+
+El volumen `manager_storage` conserva SQLite, sesiones, registros y archivos internos entre reconstrucciones. La política `restart: unless-stopped` reinicia el contenedor ante la salida del proceso o al reiniciar el servidor.
+
+Para actualizar después de obtener los cambios del proyecto:
+
+```sh
+docker compose up -d --build
+docker compose exec --user www-data overleaf-manager php artisan manager:check
+```
+
+Conservar `.env`, `APP_KEY` y el volumen, y realizar una copia consistente del almacenamiento antes de actualizar. Para aplicar cambios de `.env` sin reconstruir la imagen, usar `docker compose up -d --force-recreate`.
+
+Para detenerlo:
+
+```sh
+docker compose down
+```
+
+No añadir `-v` si se desean conservar los datos del Manager.
+
+La construcción y el arranque de la imagen, la conexión a MongoDB y el acceso con un administrador real todavía deben comprobarse en el servidor de despliegue.

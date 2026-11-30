@@ -1,0 +1,2 @@
+@props(['title', 'message'])
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ $title }} · Overleaf Manager</title>@vite(['resources/css/app.css', 'resources/js/app.js'])</head><body class="login-body"><main class="login-card"><p class="eyebrow">OVERLEAF MANAGER</p><h1>{{ $title }}</h1><p class="muted">{{ $message }}</p><p style="margin-top:24px"><a href="{{ route('login') }}">Volver al acceso →</a></p></main></body></html>
