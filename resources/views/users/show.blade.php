@@ -2,8 +2,8 @@
     @if(session('status'))<p class="notice" role="status">{{ session('status') }}</p>@endif
     @if(app(\App\Overleaf\UserAdministration::class)->enabled() && (string) $user['_id'] !== auth()->id())
         <div class="actions" style="margin-bottom:18px">
-            <a class="button secondary" href="{{ route('users.admin.confirm', ['id' => (string) $user['_id'], 'action' => !empty($user['suspended']) ? 'resume' : 'suspend']) }}">{{ !empty($user['suspended']) ? 'Reactivar usuario' : 'Deshabilitar usuario' }}</a>
-            <a class="button secondary" href="{{ route('users.admin.confirm', ['id' => (string) $user['_id'], 'action' => 'delete']) }}">Eliminar usuario</a>
+            <a class="button {{ !empty($user['suspended']) ? 'success' : 'warning' }}" href="{{ route('users.admin.confirm', ['id' => (string) $user['_id'], 'action' => !empty($user['suspended']) ? 'resume' : 'suspend']) }}">{{ !empty($user['suspended']) ? 'Reactivar usuario' : 'Deshabilitar usuario' }}</a>
+            <a class="button danger" href="{{ route('users.admin.confirm', ['id' => (string) $user['_id'], 'action' => 'delete']) }}">Eliminar usuario</a>
         </div>
     @endif
     <p><a href="{{ route('projects', ['user' => (string) $user['_id'], 'membership' => 'owner']) }}">Ver proyectos de este usuario →</a></p>

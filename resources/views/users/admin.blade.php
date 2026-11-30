@@ -17,7 +17,7 @@
             @csrf <input type="hidden" name="confirmation" value="{{ $confirmation }}">
             <label for="target-email">Escribe el correo del usuario seleccionado: {{ $user['email'] }}</label>
             <input id="target-email" type="text" inputmode="email" name="email" value="{{ old('email') }}" required autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254">
-            <div class="actions" style="margin-top:22px"><button class="button">{{ ['delete' => 'Eliminar cuenta y sus proyectos', 'suspend' => 'Deshabilitar cuenta', 'resume' => 'Reactivar cuenta'][$action] }}</button><a class="button secondary" href="{{ route('users.show', (string) $user['_id']) }}">Cancelar</a></div>
+            <div class="actions" style="margin-top:22px"><button class="button {{ ['delete' => 'danger', 'suspend' => 'warning', 'resume' => 'success'][$action] }}">{{ ['delete' => 'Eliminar cuenta y sus proyectos', 'suspend' => 'Deshabilitar cuenta', 'resume' => 'Reactivar cuenta'][$action] }}</button><a class="button secondary" href="{{ route('users.show', (string) $user['_id']) }}">Cancelar</a></div>
         </form>
     </section>
 </x-layout>

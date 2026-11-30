@@ -25,7 +25,7 @@
             <td><x-project-trash :project="$project" /></td>
             <td>{{ \App\Overleaf\Catalog::date($project['lastUpdated'] ?? null) }}</td>
             <td>{{ \App\Overleaf\Catalog::date($project['lastOpened'] ?? null) }}</td>
-            <td><a href="{{ route('projects.show', (string) $project['_id']) }}">Ver detalles</a>@if(app(\App\Overleaf\ProjectDeletion::class)->enabled())<br><a href="{{ route('projects.delete', (string) $project['_id']) }}">Eliminar</a>@endif</td>
+            <td><a href="{{ route('projects.show', (string) $project['_id']) }}">Ver detalles</a>@if(app(\App\Overleaf\ProjectDeletion::class)->enabled())<br><a class="button danger compact" href="{{ route('projects.delete', (string) $project['_id']) }}">Eliminar</a>@endif</td>
         </tr>@empty<tr><td colspan="6">Sin proyectos</td></tr>@endforelse</tbody>
     </table></div><div class="pagination">{{ $projects->links() }}</div></section>
     <p class="data-note">La papelera es individual: un proyecto puede estar en la del propietario y seguir visible para colaboradores. Enviarlo a la papelera no equivale a eliminarlo para todos.</p>

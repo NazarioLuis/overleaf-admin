@@ -4,7 +4,7 @@
         <div><p class="eyebrow">FICHA DEL PROYECTO</p><h1>{{ $project['name'] ?? 'Sin nombre' }}</h1><p class="muted">ID: {{ $project['_id'] }}</p></div>
         <div class="actions">
             @if(config('overleaf.base_url'))<a class="button secondary" href="{{ rtrim(config('overleaf.base_url'), '/') }}/project/{{ $project['_id'] }}" target="_blank" rel="noopener noreferrer">Abrir en Overleaf ↗</a>@endif
-            @if(app(\App\Overleaf\ProjectDeletion::class)->enabled())<a class="button secondary" href="{{ route('projects.delete', (string) $project['_id']) }}">Eliminar proyecto</a>@endif
+            @if(app(\App\Overleaf\ProjectDeletion::class)->enabled())<a class="button danger" href="{{ route('projects.delete', (string) $project['_id']) }}">Eliminar proyecto</a>@endif
         </div>
     </div>
     <div class="stats-grid three">
