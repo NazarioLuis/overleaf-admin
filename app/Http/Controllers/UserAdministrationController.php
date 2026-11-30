@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Overleaf\AdministrationFailure;
 use App\Overleaf\Catalog;
 use App\Overleaf\UserAdministration;
 use App\Services\Audit;
@@ -73,10 +74,10 @@ final class UserAdministrationController extends Controller
             Audit::record('user_'.$action.'_requested', $id);
             try {
                 $administration->execute($action, Auth::id(), (string) $user['_id'], $user['email'], (string) $request->ip());
-            } catch (\Throwable) {
+            } catch (\Throwable $error) {
                 Audit::record('user_'.$action.'_unconfirmed', $id);
 
-                return back()->withErrors(['email' => 'No se pudo confirmar el resultado. Comprueba la cuenta y los proyectos antes de reintentar.']);
+                return back()->withErrors(['email' => $error instanceof AdministrationFailure ? $error->getMessage() : 'No se pudo confirmar el resultado. Comprueba la cuenta y los proyectos antes de reintentar.']);
             } finally {
                 // Do not let an old Manager session become usable again after
                 // a later reactivation, even when the native outcome is partial.

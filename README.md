@@ -249,6 +249,20 @@ Verificar que el servidor y el contenedor de SSH corresponden a la misma instala
 
 Cada operación de cuentas exige escribir solo el correo completo del destinatario; la contraseña se solicita únicamente al iniciar sesión en el Manager. La confirmación caduca a los 10 minutos y está vinculada a la cuenta, acción y administrador. Se revalidan los permisos actuales tanto en Laravel como dentro de Overleaf, se impide modificar la cuenta propia desde esta herramienta y se registran solicitud y resultado en la auditoría. Nunca se envía ni guarda la contraseña del administrador para estas operaciones. Se comprueba la existencia de las funciones nativas antes de usarlas; la compatibilidad y los efectos reales deben validarse en la instalación de CE 6.3.4. La administración de cuentas viene **desactivada por defecto**. Los procesos SSH tienen un límite de 180 segundos; los ejemplos del proxy usan 240 segundos para dar margen a la respuesta.
 
+### Diagnosticar un resultado no confirmado
+
+Las operaciones muestran mensajes específicos para configuración SSH incompleta, clave privada ausente o ilegible, permisos de clave, huella del servidor, autenticación SSH, red, permisos de Docker, contenedor detenido y módulos incompatibles. Los detalles originales del proceso remoto no se muestran porque podrían contener información sensible. Si la operación pudo haber empezado, el mensaje conserva la advertencia de resultado parcial.
+
+Para comprobar la conexión sin eliminar ni modificar cuentas, proyectos o sesiones, ejecutar dentro de la imagen actualizada:
+
+```sh
+docker compose exec --user www-data overleaf-manager php artisan manager:check-ssh
+```
+
+El comando comprueba configuración, archivos de clave/known_hosts, conexión SSH, acceso a Docker, módulos necesarios de Overleaf y una consulta de lectura a su MongoDB. También funciona en modo de solo lectura y con la administración de cuentas deshabilitada. Devuelve un código como `[ssh_key_missing]`, `[ssh_authentication]` o `[docker_permission]` con una explicación. No comprueba una operación real, los permisos de un administrador concreto ni la revocación efectiva de sesiones de Redis. No soluciona ni acepta automáticamente una huella SSH desconocida.
+
+Si hubo timeout o un resultado no confirmado después de iniciar una operación, consultar el estado real de la cuenta y sus proyectos antes de volver a intentarlo. Una respuesta perdida no demuestra que no se hayan realizado cambios.
+
 ## Persistencia, actualizaciones y parada
 
 El volumen `manager_storage` conserva SQLite, sesiones, registros y archivos internos entre reconstrucciones. La política `restart: unless-stopped` reinicia el contenedor ante la salida del proceso o al reiniciar el servidor.

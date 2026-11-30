@@ -1,7 +1,9 @@
 <?php
 
+use App\Overleaf\AdministrationFailure;
 use App\Overleaf\AdminPolicy;
 use App\Overleaf\Reader;
+use App\Overleaf\UserAdministration;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
@@ -24,3 +26,20 @@ Artisan::command('manager:check', function () {
 
     return 0;
 })->purpose('Verificar conexiones y perfil de autenticación sin modificar MongoDB');
+
+Artisan::command('manager:check-ssh', function () {
+    try {
+        app(UserAdministration::class)->check();
+    } catch (AdministrationFailure $error) {
+        $this->error('['.$error->reason.'] '.$error->getMessage());
+
+        return 1;
+    } catch (Throwable) {
+        $this->error('No se pudo completar la comprobación SSH.');
+
+        return 1;
+    }
+    $this->info('SSH, Docker, módulos de Overleaf y consulta a MongoDB verificados. No se modificaron cuentas ni proyectos.');
+
+    return 0;
+})->purpose('Comprobar la integración SSH sin modificar cuentas ni proyectos');

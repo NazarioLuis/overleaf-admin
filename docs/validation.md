@@ -4,7 +4,7 @@ Fecha: 27/11/2026. Entorno local Windows, PHP 8.2.35. No se modificó la instala
 
 | Comprobación | Resultado y alcance |
 | --- | --- |
-| PHPUnit 11.5.58 | **75 pruebas, 354 aserciones** correctas tras simplificar las confirmaciones y añadir invitación y papelera. SQLite en memoria, lector MongoDB y procesos SSH simulados; BSON usa la extensión oficial real. |
+| PHPUnit 11.5.58 | **87 pruebas, 399 aserciones** correctas tras incorporar diagnóstico de la integración SSH. SQLite en memoria, lector MongoDB y procesos SSH simulados; BSON usa la extensión oficial real. |
 | Autenticación | Login administrativo, credenciales incorrectas, usuario normal, usuario eliminado, versión desconocida, suspensión, reconfirmación, cuentas de espera, MFA, identidades externas, SSO administrado y roles parciales. |
 | Sesiones y autorización | Rotación de sesión y ausencia de hashes en ella; revocación administrativa en petición siguiente y en petición HTTP real al endpoint Livewire. Sin tabla local de usuarios. |
 | Seguridad HTTP | CSRF activado expresamente para su prueba; límite de intentos, rutas protegidas y ausencia de registro/recuperación pública. Un fallo simulado de conexión retorna 503 sin mostrar URI. |
@@ -76,3 +76,11 @@ El directorio de usuarios enlaza al formulario nativo `/admin/register` de `OVER
 La proyección de proyectos incorpora el campo observado `trashed`. La columna Papelera distingue la situación del propietario; en la ficha de una persona muestra la situación de esa persona. Un campo ausente se muestra como no disponible y no se interpreta como papelera vacía. Las pruebas cubren papelera del propietario, de colaboradores, valores ausentes, recuento sin duplicados, renderizado de ambas vistas y enlace de invitación.
 
 Resultado: **75 pruebas PHP y 354 aserciones**, más **8 pruebas Node** con módulos nativos simulados. También se comprobaron compilación de vistas, recursos Vite y sintaxis del script. Pendiente validar SSH y las operaciones reales en CE 6.3.4; ninguna cuenta ni proyecto real se modificó y no se verificó el envío real de correo de invitación.
+
+## Diagnóstico de operaciones no confirmadas
+
+Se comprobó que los controladores devolvían un único mensaje para errores de configuración, SSH y ejecución nativa. Se añadieron fallos tipados con mensajes controlados para claves, known_hosts, autenticación, conectividad, Docker, contenedor, permisos administrativos y compatibilidad de módulos. No se devuelve el stderr remoto ni mensajes de excepciones nativas, que podrían contener datos sensibles. Los fallos desconocidos y los que ocurren después de iniciar cambios mantienen la advertencia de posible resultado parcial.
+
+El nuevo comando `manager:check-ssh` ejecuta un script separado de lectura que verifica acceso y APIs, y realiza una consulta `User.exists` sin actualizar cuentas, proyectos ni sesiones. Funciona incluso con las operaciones administrativas deshabilitadas. No comprueba los permisos de un administrador concreto ni la revocación real de sesiones en Redis.
+
+Validación: **87 pruebas PHP y 399 aserciones**, más **10 pruebas Node** con módulos simulados. Se probaron ocho errores representativos de SSH/Docker, archivos ausentes sin ejecución remota, propagación del motivo al formulario, advertencia de cambios parciales y comprobación sin llamadas de escritura. La sintaxis del script de comprobación y el registro del comando Artisan se verificaron. No se accedió al servidor del usuario: la causa concreta del error informado sigue pendiente de la salida del diagnóstico en esa instalación.

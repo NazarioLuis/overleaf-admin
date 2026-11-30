@@ -141,6 +141,15 @@ final class UserAdministrationTest extends TestCase
         Process::assertNothingRan();
     }
 
+    public function test_missing_ssh_key_is_explained_in_the_form(): void
+    {
+        config(['overleaf.user_admin.key' => base_path('missing-key')]);
+        $this->post($this->url('suspend'), $this->input('suspend'))->assertSessionHasErrors([
+            'email' => 'La clave privada SSH no existe o no es legible por www-data. Revisa OVERLEAF_SSH_KEY.',
+        ]);
+        Process::assertNothingRan();
+    }
+
     public function test_csrf_is_required(): void
     {
         $input = $this->input('delete');

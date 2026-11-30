@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const source = await readFile(new URL('../../scripts/overleaf-user-admin.mjs', import.meta.url), 'utf8');
+const checkSource = await readFile(new URL('../../scripts/overleaf-admin-check.mjs', import.meta.url), 'utf8');
 const actorId = '507f1f77bcf86cd799439011';
 const targetId = '507f1f77bcf86cd799439022';
 
@@ -15,9 +16,9 @@ async function run(action, options = {}) {
     const User = {
         findById: id => ({ lean: () => ({ exec: async () => id === actorId ? actor : target }) }),
         countDocuments: () => ({ exec: async () => 2 }),
-        schema: { path: () => ({ instance: 'Boolean' }) },
+        schema: { path: () => ({ instance: options.incompatibleApi ? 'String' : 'Boolean' }) },
         updateOne: (filter, update) => ({ exec: async () => { events.push('update'); target.suspended = update.$set.suspended; return { matchedCount: 1 }; } }),
-        exists: async () => !events.includes('delete'),
+        exists: async () => { if (action === 'check') events.push('read'); return !events.includes('delete'); },
     };
     const sessions = { promises: { removeSessionsFromRedis: async () => { events.push('sessions'); if (options.failSessions) throw new Error('unavailable'); } } };
     const audit = { promises: { addEntry: async () => events.push('audit') } };
@@ -28,7 +29,7 @@ async function run(action, options = {}) {
     const logs = [];
     const context = createContext({ console: { log: value => logs.push(value) }, process: { exit: code => events.push('exit:'+code) } });
     const payload = { action, actorId, targetId, email: target.email, ip: '127.0.0.1', ownerId: '507f1f77bcf86cd799439033', name: 'Proyecto', ...options.payload };
-    const module = new SourceTextModule('const payload = '+JSON.stringify(payload)+';\n'+source, {
+    const module = new SourceTextModule('const payload = '+JSON.stringify(payload)+';\n'+(action === 'check' ? checkSource : source), {
         context,
         importModuleDynamically: async path => {
             const values = path.endsWith('/User.mjs') ? { User }
@@ -79,6 +80,18 @@ test('session cleanup failure reports partial outcome without success', async ()
     assert.equal(value.target.suspended, true);
     assert.deepEqual(value.events, ['update', 'sessions', 'exit:1']);
     assert.equal(value.result.ok, false);
+    assert.equal(value.result.uncertain, true);
+});
+test('preflight reads MongoDB without changing accounts, projects or sessions', async () => {
+    const value = await run('check');
+    assert.deepEqual(value.events, ['read', 'exit:0']);
+    assert.equal(value.result.ok, true);
+});
+test('incompatible schema produces a safe diagnostic before any write', async () => {
+    const value = await run('check', { incompatibleApi: true });
+    assert.deepEqual(value.events, ['exit:1']);
+    assert.equal(value.result.code, 'native_incompatible');
+    assert.equal(value.result.uncertain, false);
 });
 test('project deletion uses native authorization and deleter without a password', async () => {
     const value = await run('project-delete');

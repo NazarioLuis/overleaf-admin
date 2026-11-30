@@ -1,6 +1,7 @@
 // Executed through stdin inside the existing sharelatex container, never in Manager.
 // The caller prepends `const payload = ...` with a base64-encoded JSON payload.
 const result = value => console.log('OVERLEAF_MANAGER_RESULT:' + JSON.stringify(value));
+let operationStarted = false;
 
 try {
     const projectAction = payload.action === 'project-delete';
@@ -26,6 +27,7 @@ try {
             || !await authorization.promises.canUserAdminProject(actor._id, payload.targetId)) throw new Error('Not authorized');
         const project = await Project.findById(payload.targetId).lean().exec();
         if (!project || String(project.owner_ref) !== payload.ownerId || project.name !== payload.name) throw new Error('Project changed');
+        operationStarted = true;
         await deleter.promises.deleteProject(project._id, { deleterUser: actor, ipAddress: payload.ip, deletedReason: DeletedProjectReasons.USER });
         if (await Project.exists({ _id: project._id })) throw new Error('Deletion unconfirmed');
     } else {
@@ -43,11 +45,13 @@ try {
         if (payload.action === 'delete') {
             const { default: deleter } = await import('./app/src/Features/User/UserDeleter.mjs');
             if (typeof deleter.promises?.deleteUser !== 'function') throw new Error('Unsupported version');
+            operationStarted = true;
             await deleter.promises.deleteUser(target._id, { deleterUser: actor, ipAddress: payload.ip, force: true });
             if (await User.exists({ _id: target._id })) throw new Error('Deletion unconfirmed');
         } else {
             if (User.schema.path('suspended')?.instance !== 'Boolean') throw new Error('Unsupported suspension field');
             const suspended = payload.action === 'suspend';
+            operationStarted = true;
             const updated = await User.updateOne({ _id: target._id, email: payload.email }, { $set: { suspended } }).exec();
             if (updated.matchedCount !== 1) throw new Error('User changed');
             await sessions.promises.removeSessionsFromRedis(target);
@@ -58,8 +62,14 @@ try {
     }
     result({ ok: true, action: payload.action, targetId: payload.targetId });
     process.exit(0);
-} catch {
-    // The PHP side reports an unconfirmed outcome: operations may be partial.
-    result({ ok: false });
+} catch (error) {
+    const codes = {
+        'Invalid operation': 'operation_not_allowed', 'Not authorized': 'permission_denied',
+        'Unsupported version': 'native_incompatible', 'Unsupported suspension field': 'native_incompatible',
+        'User changed': 'user_changed', 'Project changed': 'project_changed', 'Last administrator': 'last_administrator',
+    };
+    const code = codes[error.message] || (['ERR_MODULE_NOT_FOUND', 'MODULE_NOT_FOUND'].includes(error.code) ? 'native_incompatible' : 'unconfirmed');
+    // Return only controlled codes, never exception messages or connection strings.
+    result({ ok: false, code, uncertain: operationStarted });
     process.exit(1);
 }

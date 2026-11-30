@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Overleaf\AdministrationFailure;
 use App\Overleaf\ProjectDeletion;
 use App\Overleaf\Reader;
 use App\Services\Audit;
@@ -69,10 +70,10 @@ final class ProjectDeletionController extends Controller
             Audit::record('project_delete_requested', (string) $project['_id']);
             try {
                 $deletion->delete((string) $project['_id'], Auth::id(), (string) ($project['owner_ref'] ?? ''), $project['name'] ?? '');
-            } catch (\Throwable) {
+            } catch (\Throwable $error) {
                 Audit::record('project_delete_unconfirmed', (string) $project['_id']);
 
-                return back()->withErrors(['project_id' => 'Overleaf no confirmó la eliminación. Revisa la conexión SSH y el estado del proyecto antes de reintentar.']);
+                return back()->withErrors(['project_id' => $error instanceof AdministrationFailure ? $error->getMessage() : 'Overleaf no confirmó la eliminación. Revisa la conexión SSH y el estado del proyecto antes de reintentar.']);
             }
             Audit::record('project_deleted', (string) $project['_id']);
 
