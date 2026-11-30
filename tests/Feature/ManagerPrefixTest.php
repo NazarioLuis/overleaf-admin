@@ -94,4 +94,12 @@ final class ManagerPrefixTest extends TestCase
         Auth::forgetGuards();
         $this->getJson('http://manager.internal/usuarios/sugerencias?q=Ana')->assertOk()->assertExactJson(['users' => []]);
     }
+
+    public function test_registration_invitation_form_uses_manager_prefix(): void
+    {
+        config(['overleaf.read_only' => false, 'overleaf.user_admin.enabled' => true]);
+        $this->post('http://manager.internal/login', ['email' => 'admin@example.test', 'password' => 'Example-secure-42'])->assertRedirect();
+        Auth::forgetGuards();
+        $this->get('http://manager.internal/usuarios/invitar')->assertOk()->assertSee('action="https://latex.facitec.edu.py/manager/usuarios/invitar"', false)->assertDontSee('type="password"', false);
+    }
 }

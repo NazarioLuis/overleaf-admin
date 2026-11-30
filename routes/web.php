@@ -6,6 +6,7 @@ use App\Http\Controllers\LoginController;
 use App\Http\Controllers\ManagerController;
 use App\Http\Controllers\ProjectDeletionController;
 use App\Http\Controllers\UserAdministrationController;
+use App\Http\Controllers\UserInvitationController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/up', HealthController::class)->withoutMiddleware('web');
@@ -15,6 +16,8 @@ Route::middleware('overleaf.admin')->group(function () {
     Route::get('/', [ManagerController::class, 'dashboard'])->name('dashboard');
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
     Route::get('/usuarios', [ManagerController::class, 'users'])->name('users');
+    Route::get('/usuarios/invitar', [UserInvitationController::class, 'create'])->name('users.invite');
+    Route::post('/usuarios/invitar', [UserInvitationController::class, 'store'])->middleware('throttle:user-invitations')->name('users.invite.store');
     Route::get('/usuarios/sugerencias', [ManagerController::class, 'userSuggestions'])->middleware('throttle:user-suggestions')->name('users.suggestions');
     Route::get('/usuarios/exportar/{format}', ExportController::class)->whereIn('format', ['csv', 'xlsx'])->middleware('throttle:exports')->name('users.export');
     Route::get('/usuarios/{id}', [ManagerController::class, 'user'])->where('id', '[a-fA-F0-9]{24}')->name('users.show');

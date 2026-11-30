@@ -9,6 +9,9 @@ final class AdministrationFailure extends RuntimeException
     public function __construct(public readonly string $reason, public readonly bool $uncertain = false)
     {
         $message = match ($reason) {
+            'email_registered' => 'Ya existe una cuenta con ese correo. Revisa el usuario; para reenviar su activación utiliza el registro nativo de Overleaf.',
+            'mail_not_configured' => 'Configura el correo saliente y la URL pública en Overleaf antes de invitar usuarios.',
+            'invitation_mail_failed' => 'La cuenta se creó, pero Overleaf no confirmó el envío del correo. Revisa SMTP y reenvía la activación desde el registro nativo de Overleaf.',
             'ssh_settings' => 'Falta configurar correctamente OVERLEAF_SSH_HOST, OVERLEAF_SSH_USER, el puerto o el contenedor.',
             'ssh_key_missing' => 'La clave privada SSH no existe o no es legible por www-data. Revisa OVERLEAF_SSH_KEY.',
             'ssh_known_hosts_missing' => 'El archivo known_hosts no existe o no es legible por www-data. Revisa OVERLEAF_SSH_KNOWN_HOSTS.',

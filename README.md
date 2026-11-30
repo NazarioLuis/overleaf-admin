@@ -6,9 +6,19 @@ Se accede con el correo y la contraseña de un administrador existente de Overle
 
 La aplicación está desarrollada con Laravel y Livewire y se ejecuta en un único contenedor PHP/Apache. Consulta el MongoDB existente de Overleaf y utiliza SQLite para sus sesiones, caché y auditoría. La eliminación de proyectos y las operaciones de cuentas utilizan una conexión SSH para ejecutar los módulos nativos dentro de Overleaf; el Manager no escribe directamente en MongoDB. Los recursos frontend se compilan al construir la imagen y no requieren un servidor Node en producción.
 
-## Requisitos
+## Invitar a crear una cuenta desde el Manager
+
+En **Usuarios → Invitar nuevo usuario**, introduce el correo y pulsa **Enviar invitación**. No se pide una contraseña: Overleaf crea la cuenta con una contraseña aleatoria y envía un enlace para que el destinatario establezca la suya, con una vigencia de siete días. La aceptación del envío por el servidor de correo no garantiza su entrega; revisa también spam.
+
+Requiere la integración SSH existente (`OVERLEAF_USER_ADMIN_ENABLED=true` y sus variables `OVERLEAF_SSH_*`), `OVERLEAF_READ_ONLY=false` y la autenticación local verificada. El correo saliente y la URL pública deben configurarse **en Overleaf**, no en el Manager. El enlace recibido apunta a Overleaf, sin `/manager`. Si la integración está deshabilitada, el botón conserva el enlace al registro nativo.
+
+Los correos ya registrados se rechazan para evitar modificar cuentas existentes. Si la cuenta se creó pero falló el envío, se informa el resultado parcial: corrige el correo saliente y reenvía la activación desde **Abrir registro nativo de Overleaf**. No se muestran ni guardan enlaces de activación, tokens o contraseñas en el Manager. Las solicitudes y resultados se registran en la auditoría interna.
+
+La integración comprueba las funciones nativas disponibles antes de crear la cuenta. Se contrastó el flujo con [UserRegistrationHandler del repositorio oficial](https://github.com/overleaf/overleaf/blob/main/services/web/app/src/Features/User/UserRegistrationHandler.mjs); la comprobación en la instalación concreta sigue siendo necesaria.
 
 En **Proyectos**, escribe al menos dos caracteres del nombre, apellido o correo del usuario para obtener sugerencias y pulsa **Filtrar** después de seleccionarlo. Puedes consultar proyectos propios, compartidos o ambos. El listado muestra el nombre y correo del propietario; **Ver detalles** abre la ficha con descripción, compilador, fechas disponibles, papelera, colaboradores y permisos, invitaciones vigentes y auditoría. El historial puede estar incompleto por la retención de Overleaf. Los datos que no estén registrados se indican como no disponibles.
+
+## Requisitos
 
 - Docker Engine y Docker Compose v2 en el servidor de despliegue.
 - Overleaf funcionando y su contenedor MongoDB accesible desde una red Docker compartida.
