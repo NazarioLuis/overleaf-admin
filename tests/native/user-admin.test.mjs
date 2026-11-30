@@ -1,0 +1,75 @@
+import { readFile } from 'node:fs/promises';
+import { SourceTextModule, SyntheticModule, createContext } from 'node:vm';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const source = await readFile(new URL('../../scripts/overleaf-user-admin.mjs', import.meta.url), 'utf8');
+const actorId = '507f1f77bcf86cd799439011';
+const targetId = '507f1f77bcf86cd799439022';
+
+async function run(action, options = {}) {
+    const events = [];
+    const actor = { _id: actorId, isAdmin: true, ...options.actor };
+    const target = { _id: targetId, email: 'target@example.test', ...options.target };
+    const User = {
+        findById: id => ({ lean: () => ({ exec: async () => id === actorId ? actor : target }) }),
+        countDocuments: () => ({ exec: async () => 2 }),
+        schema: { path: () => ({ instance: 'Boolean' }) },
+        updateOne: (filter, update) => ({ exec: async () => { events.push('update'); target.suspended = update.$set.suspended; return { matchedCount: 1 }; } }),
+        exists: async () => !events.includes('delete'),
+    };
+    const sessions = { promises: { removeSessionsFromRedis: async () => { events.push('sessions'); if (options.failSessions) throw new Error('unavailable'); } } };
+    const audit = { promises: { addEntry: async () => events.push('audit') } };
+    const deleter = { promises: { deleteUser: async (id, args) => { assert.equal(id, targetId); assert.equal(args.deleterUser._id, actorId); events.push('delete'); } } };
+    const logs = [];
+    const context = createContext({ console: { log: value => logs.push(value) }, process: { exit: code => events.push('exit:'+code) } });
+    const payload = { action, actorId, targetId, email: target.email, ip: '127.0.0.1', ...options.payload };
+    const module = new SourceTextModule('const payload = '+JSON.stringify(payload)+';\n'+source, {
+        context,
+        importModuleDynamically: async path => {
+            const values = path.endsWith('/User.mjs') ? { User } : { default: path.includes('UserSessionsManager') ? sessions : path.includes('UserAuditLogHandler') ? audit : deleter };
+            const dependency = new SyntheticModule(Object.keys(values), function () { for (const [key, value] of Object.entries(values)) this.setExport(key, value); }, { context });
+            await dependency.link(() => {});
+            await dependency.evaluate();
+            return dependency;
+        },
+    });
+    await module.link(() => {});
+    await module.evaluate();
+    return { events, target, result: JSON.parse(logs.at(-1).replace('OVERLEAF_MANAGER_RESULT:', '')) };
+}
+
+test('suspension sets the existing flag, revokes sessions and writes audit', async () => {
+    const value = await run('suspend');
+    assert.equal(value.target.suspended, true);
+    assert.deepEqual(value.events, ['update', 'sessions', 'audit', 'exit:0']);
+    assert.equal(value.result.ok, true);
+});
+test('resume restores access without removing projects', async () => {
+    const value = await run('resume', { target: { suspended: true } });
+    assert.equal(value.target.suspended, false);
+    assert.equal(value.events.includes('delete'), false);
+    assert.equal(value.result.ok, true);
+});
+test('deletion delegates to the native user deleter', async () => {
+    const value = await run('delete');
+    assert.deepEqual(value.events, ['delete', 'exit:0']);
+    assert.equal(value.result.ok, true);
+});
+test('revoked or suspended administrator cannot modify accounts', async () => {
+    for (const actor of [{ isAdmin: false }, { suspended: true }, { adminRoles: ['limited'] }]) {
+        const value = await run('delete', { actor });
+        assert.deepEqual(value.events, ['exit:1']);
+        assert.equal(value.result.ok, false);
+    }
+});
+test('self modification is denied before accessing the database', async () => {
+    const value = await run('delete', { payload: { targetId: actorId } });
+    assert.deepEqual(value.events, ['exit:1']);
+});
+test('session cleanup failure reports partial outcome without success', async () => {
+    const value = await run('suspend', { failSessions: true });
+    assert.equal(value.target.suspended, true);
+    assert.deepEqual(value.events, ['update', 'sessions', 'exit:1']);
+    assert.equal(value.result.ok, false);
+});

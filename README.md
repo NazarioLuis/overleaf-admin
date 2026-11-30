@@ -1,6 +1,6 @@
 # Overleaf Manager
 
-Overleaf Manager es un panel web para administrar una instalación existente de **Overleaf Community Edition 6.3.4 con MongoDB 8.0**. Permite consultar usuarios, proyectos, colaboradores, invitaciones y actividad; visualizar estadísticas; exportar usuarios a CSV o Excel y solicitar la eliminación de proyectos, incluidos los de otros usuarios, con una cuenta administradora.
+Overleaf Manager es un panel web para administrar una instalación existente de **Overleaf Community Edition 6.3.4 con MongoDB 8.0**. Permite consultar usuarios, filtrar proyectos por usuario, revisar colaboradores, invitaciones y actividad, visualizar estadísticas y exportar usuarios a CSV o Excel. Los administradores pueden solicitar la eliminación de proyectos y, con la integración SSH opcional, eliminar, deshabilitar o reactivar cuentas.
 
 Se accede con el correo y la contraseña de un administrador existente de Overleaf. La integración actual contempla autenticación local simple, sin MFA ni autenticación externa. El Manager mantiene una sesión independiente y comprueba los permisos administrativos en cada solicitud.
 
@@ -186,6 +186,8 @@ Abrir la dirección configurada en `APP_URL` e ingresar con una cuenta administr
 
 ## Habilitar la eliminación de proyectos
 
+En **Proyectos**, el filtro **Usuario** admite nombre, apellido, correo o ID. La relación permite consultar proyectos de los que es propietario, colaborador o ambos. Los filtros se conservan al cambiar de página. La ficha de cada usuario incluye un enlace directo a sus proyectos propios. Si una búsqueda coincide con más de 50 usuarios, se solicita precisar el texto para evitar resultados incompletos.
+
 De forma predeterminada, la aplicación está en modo de solo lectura. Para permitir que los administradores soliciten la eliminación de proyectos propios o ajenos:
 
 ```env
@@ -199,6 +201,49 @@ docker compose up -d --force-recreate
 ```
 
 La opción aparece en **Proyectos → Eliminar**. Exige confirmar el ID y la contraseña del administrador. Overleaf debe autorizar y ejecutar la operación; su configuración determina la retención y recuperación de los datos eliminados. La integración de eliminación está pendiente de validación contra la instancia real de CE 6.3.4.
+
+## Eliminar, deshabilitar o reactivar usuarios
+
+Estas acciones se encuentran en la **ficha del usuario** y requieren configurar la integración SSH opcional. Overleaf CE no ofrece la API de administración de usuarios de Server Pro. El Manager conserva su conexión MongoDB de lectura: ejecuta por SSH un script en memoria dentro del contenedor existente `sharelatex`, usando los módulos de Overleaf. No instala archivos en ese contenedor ni monta el socket Docker en el Manager.
+
+La eliminación utiliza `UserDeleter.deleteUser`, igual que el [script oficial de eliminación](https://github.com/overleaf/overleaf/blob/main/services/web/modules/server-ce-scripts/scripts/delete-user.mjs). **También elimina todos los proyectos propios de la cuenta**, conserva la gestión nativa de datos eliminados y revoca sus sesiones. Los proyectos de otros propietarios no se borran. Se intenta enviar la notificación de eliminación con la misma opción `force` del script oficial.
+
+La deshabilitación es una extensión del Manager: establece el campo existente `users.suspended` mediante el modelo de Overleaf y revoca las sesiones web registradas mediante `UserSessionsManager`. La reactivación restablece ese campo a `false`. Ambas conservan los proyectos. También se eliminan las sesiones propias del Manager correspondientes al destinatario después de intentar la operación. No es una garantía de desconexión inmediata de sockets de edición ya abiertos, de revocación de integraciones externas o de bloqueo de enlaces anónimos. Si una operación queda parcialmente aplicada, se muestra como no confirmada y debe revisarse antes de reintentar.
+
+Configurar en `.env`:
+
+```env
+OVERLEAF_READ_ONLY=false
+OVERLEAF_USER_ADMIN_ENABLED=true
+OVERLEAF_SSH_HOST=IP_DEL_SERVIDOR_OVERLEAF
+OVERLEAF_SSH_PORT=22
+OVERLEAF_SSH_USER=usuario_servicio
+OVERLEAF_SSH_CONTAINER=sharelatex
+OVERLEAF_SSH_KEY=/var/www/html/storage/app/private/ssh/id_ed25519
+OVERLEAF_SSH_KNOWN_HOSTS=/var/www/html/storage/app/private/ssh/known_hosts
+```
+
+El usuario SSH debe poder ejecutar `docker exec` sobre el contenedor indicado sin interacción. Usar una clave dedicada sin contraseña interactiva y un archivo `known_hosts` con la huella del servidor previamente verificada. El cliente exige comprobación estricta del host y no acepta hosts desconocidos automáticamente. La clave permite ejecutar administración dentro de Overleaf: debe estar reservada al Manager. Puede restringirse en `authorized_keys` con un comando forzado como este, ajustando el nombre del contenedor:
+
+```text
+restrict,command="docker exec -i --workdir /overleaf/services/web sharelatex node --input-type=module" ssh-ed25519 CLAVE_PUBLICA_DEL_MANAGER
+```
+
+Después de reconstruir el Manager, copiar la clave privada y `known_hosts` al volumen persistente desde archivos seguros del servidor:
+
+```sh
+docker compose up -d --build --force-recreate
+docker compose exec --user www-data overleaf-manager mkdir -p /var/www/html/storage/app/private/ssh
+docker compose cp /ruta/segura/id_ed25519 overleaf-manager:/var/www/html/storage/app/private/ssh/id_ed25519
+docker compose cp /ruta/segura/known_hosts overleaf-manager:/var/www/html/storage/app/private/ssh/known_hosts
+docker compose exec overleaf-manager chown -R www-data:www-data /var/www/html/storage/app/private/ssh
+docker compose exec overleaf-manager chmod 700 /var/www/html/storage/app/private/ssh
+docker compose exec overleaf-manager chmod 600 /var/www/html/storage/app/private/ssh/id_ed25519 /var/www/html/storage/app/private/ssh/known_hosts
+```
+
+Verificar que el servidor y el contenedor de SSH corresponden a la misma instalación MongoDB consultada por el Manager. Las rutas de módulos utilizadas son las de `/overleaf/services/web`; otra estructura requiere adaptar la integración antes de habilitarla. La conexión SSH puede necesitar acceso desde la red Docker al host: no se abren puertos automáticamente.
+
+Cada operación exige escribir el correo completo del destinatario y la contraseña del administrador. La confirmación caduca a los 10 minutos y está vinculada a la cuenta, acción y administrador. Se revalidan permisos tanto en Laravel como dentro de Overleaf, se impide modificar la cuenta propia desde esta herramienta y se registran solicitud y resultado en la auditoría. Nunca se envía la contraseña del administrador por SSH. Se comprueba la existencia de las funciones nativas antes de usarlas; la compatibilidad y los efectos reales deben validarse en la instalación de CE 6.3.4. Esta integración viene **desactivada por defecto**.
 
 ## Persistencia, actualizaciones y parada
 

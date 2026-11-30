@@ -1,1 +1,1 @@
-<x-layout title="Usuarios"><div class="page-heading"><div><p class="eyebrow">DIRECTORIO</p><h1>Usuarios de Overleaf</h1><p class="muted">Consulta cuentas, permisos y actividad.</p></div></div><livewire:users-table /></x-layout>
+<x-layout title="Usuarios"><div class="page-heading"><div><p class="eyebrow">DIRECTORIO</p><h1>Usuarios de Overleaf</h1><p class="muted">Consulta cuentas, permisos y actividad.</p></div></div>@if(session('status'))<p class="notice" role="status">{{ session('status') }}</p>@endif<livewire:users-table /></x-layout>

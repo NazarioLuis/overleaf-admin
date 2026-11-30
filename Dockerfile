@@ -1,7 +1,7 @@
 FROM php:8.3-apache-bookworm AS php-base
 ARG MONGODB_EXTENSION_VERSION=2.5.8
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libicu-dev libzip-dev libpng-dev libjpeg62-turbo-dev libfreetype6-dev libsqlite3-dev libonig-dev libxml2-dev libssl-dev pkg-config unzip curl \
+    libicu-dev libzip-dev libpng-dev libjpeg62-turbo-dev libfreetype6-dev libsqlite3-dev libonig-dev libxml2-dev libssl-dev pkg-config unzip curl openssh-client \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-install -j"$(nproc)" bcmath intl mbstring pdo_sqlite zip gd opcache \
     && pecl install mongodb-${MONGODB_EXTENSION_VERSION} && docker-php-ext-enable mongodb \

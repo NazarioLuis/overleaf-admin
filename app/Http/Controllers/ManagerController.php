@@ -30,7 +30,10 @@ final class ManagerController extends Controller
 
     public function projects(Request $request, Catalog $catalog)
     {
-        return view('projects', ['projects' => $catalog->projects(max(1, $request->integer('page', 1)))]);
+        $filters = $request->validate(['user' => 'nullable|string|max:120', 'membership' => 'nullable|in:owner,shared,all', 'page' => 'nullable|integer|min:1|max:1000000']);
+        $filters['membership'] = $filters['membership'] ?? 'owner';
+
+        return view('projects', ['projects' => $catalog->projects((int) ($filters['page'] ?? 1), $filters), 'filters' => $filters]);
     }
 
     public function audit()

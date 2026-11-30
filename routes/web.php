@@ -5,6 +5,7 @@ use App\Http\Controllers\HealthController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\ManagerController;
 use App\Http\Controllers\ProjectDeletionController;
+use App\Http\Controllers\UserAdministrationController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/up', HealthController::class)->withoutMiddleware('web');
@@ -16,6 +17,8 @@ Route::middleware('overleaf.admin')->group(function () {
     Route::get('/usuarios', [ManagerController::class, 'users'])->name('users');
     Route::get('/usuarios/exportar/{format}', ExportController::class)->whereIn('format', ['csv', 'xlsx'])->middleware('throttle:exports')->name('users.export');
     Route::get('/usuarios/{id}', [ManagerController::class, 'user'])->where('id', '[a-fA-F0-9]{24}')->name('users.show');
+    Route::get('/usuarios/{id}/administrar/{action}', [UserAdministrationController::class, 'confirm'])->where('id', '[a-fA-F0-9]{24}')->whereIn('action', ['delete', 'suspend', 'resume'])->name('users.admin.confirm');
+    Route::post('/usuarios/{id}/administrar/{action}', [UserAdministrationController::class, 'execute'])->where('id', '[a-fA-F0-9]{24}')->whereIn('action', ['delete', 'suspend', 'resume'])->middleware('throttle:user-administration')->name('users.admin.execute');
     Route::get('/proyectos', [ManagerController::class, 'projects'])->name('projects');
     Route::get('/proyectos/{id}/eliminar', [ProjectDeletionController::class, 'confirm'])->where('id', '[a-fA-F0-9]{24}')->name('projects.delete');
     Route::delete('/proyectos/{id}', [ProjectDeletionController::class, 'destroy'])->where('id', '[a-fA-F0-9]{24}')->middleware('throttle:project-deletion')->name('projects.destroy');

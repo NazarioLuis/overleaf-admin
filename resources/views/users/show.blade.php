@@ -1,4 +1,12 @@
 <x-layout title="Ficha de usuario">
+    @if(session('status'))<p class="notice" role="status">{{ session('status') }}</p>@endif
+    @if(app(\App\Overleaf\UserAdministration::class)->enabled() && (string) $user['_id'] !== auth()->id())
+        <div class="actions" style="margin-bottom:18px">
+            <a class="button secondary" href="{{ route('users.admin.confirm', ['id' => (string) $user['_id'], 'action' => !empty($user['suspended']) ? 'resume' : 'suspend']) }}">{{ !empty($user['suspended']) ? 'Reactivar usuario' : 'Deshabilitar usuario' }}</a>
+            <a class="button secondary" href="{{ route('users.admin.confirm', ['id' => (string) $user['_id'], 'action' => 'delete']) }}">Eliminar usuario</a>
+        </div>
+    @endif
+    <p><a href="{{ route('projects', ['user' => (string) $user['_id'], 'membership' => 'owner']) }}">Ver proyectos de este usuario →</a></p>
     <a href="{{ route('users') }}">← Volver a usuarios</a><div class="page-heading"><div><p class="eyebrow">FICHA DE USUARIO</p><h1>{{ trim(($user['first_name'] ?? '').' '.($user['last_name'] ?? '')) ?: 'Sin nombre' }}</h1><p class="muted">{{ $user['email'] ?? '' }}</p></div><span class="pill">{{ !empty($user['isAdmin']) ? 'Administrador' : 'Usuario' }}</span></div>
     <div class="stats-grid three"><article class="stat-card"><span>Fecha de registro</span><b>{{ \App\Overleaf\Catalog::date($user['signUpDate'] ?? null) }}</b></article><article class="stat-card"><span>Último acceso</span><b>{{ \App\Overleaf\Catalog::date($user['lastLoggedIn'] ?? null) }}</b></article><article class="stat-card"><span>Última actividad</span><b>{{ \App\Overleaf\Catalog::date($user['lastActive'] ?? null) }}</b></article></div>
     <section class="panel"><div class="panel-heading"><h2>Proyectos propios y compartidos</h2><span>{{ $projects->total() }} proyectos</span></div><table><thead><tr><th>Proyecto</th><th>Permiso observado</th><th>Modificación</th></tr></thead><tbody>@forelse($projects as $project)<tr><td>{{ $project['name'] ?? 'Sin nombre' }}</td><td>{{ \App\Overleaf\Catalog::permissions($project, (string) $user['_id']) }}</td><td>{{ \App\Overleaf\Catalog::date($project['lastUpdated'] ?? null) }}</td></tr>@empty<tr><td colspan="3">Sin proyectos asociados</td></tr>@endforelse</tbody></table><div class="pagination">{{ $projects->links() }}</div></section>

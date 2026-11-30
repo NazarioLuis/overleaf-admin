@@ -4,6 +4,7 @@ namespace App\Overleaf;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Validation\ValidationException;
 use MongoDB\BSON\ObjectId;
 use MongoDB\BSON\Regex;
 use MongoDB\BSON\UTCDateTime;
@@ -125,9 +126,38 @@ final class Catalog
         return ['projects' => new LengthAwarePaginator($projects, $this->db->count('projects', $filter), 25, $page, ['path' => request()->url()]), 'invitations' => $invitations, 'audit' => $audit];
     }
 
-    public function projects(int $page): LengthAwarePaginator
+    public function projectFilter(string $user, string $membership = 'owner'): array
     {
-        return new LengthAwarePaginator($this->db->find('projects', [], ['projection' => self::PROJECT_FIELDS, 'sort' => ['lastUpdated' => -1], 'limit' => 25, 'skip' => (max(1, $page) - 1) * 25]), $this->db->count('projects'), 25, $page, ['path' => request()->url()]);
+        $user = trim($user);
+        if ($user === '') {
+            return [];
+        }
+        if (preg_match('/^[a-f0-9]{24}$/iD', $user)) {
+            $ids = [new ObjectId($user)];
+        } else {
+            $users = $this->db->find('users', $this->userFilter(['search' => $user]), ['projection' => ['_id' => 1], 'limit' => 51]);
+            if (count($users) > 50) {
+                throw ValidationException::withMessages(['user' => 'Coinciden más de 50 usuarios. Escribe un correo o nombre más específico.']);
+            }
+            $ids = array_column($users, '_id');
+        }
+        $owned = ['owner_ref' => ['$in' => $ids]];
+        if ($membership === 'owner') {
+            return $owned;
+        }
+        $shared = [];
+        foreach (self::MEMBERS as $field => $label) {
+            $shared[] = [$field => ['$in' => $ids]];
+        }
+
+        return ['$or' => $membership === 'all' ? [$owned, ...$shared] : $shared];
+    }
+
+    public function projects(int $page, array $filters = []): LengthAwarePaginator
+    {
+        $filter = $this->projectFilter($filters['user'] ?? '', $filters['membership'] ?? 'owner');
+
+        return (new LengthAwarePaginator($this->db->find('projects', $filter, ['projection' => self::PROJECT_FIELDS, 'sort' => ['lastUpdated' => -1, '_id' => -1], 'limit' => 25, 'skip' => (max(1, $page) - 1) * 25]), $this->db->count('projects', $filter), 25, $page, ['path' => request()->url()]))->appends($filters);
     }
 
     public static function permissions(array $project, string $userId): string

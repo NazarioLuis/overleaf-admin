@@ -26,6 +26,12 @@ mkdir -p "$(dirname "$database_path")"
 if [ ! -f "$database_path" ]; then touch "$database_path"; fi
 chown -R www-data:www-data storage bootstrap/cache
 chmod -R u+rwX,g+rwX,o-rwx storage bootstrap/cache
+if [ -d storage/app/private/ssh ]; then
+    # OpenSSH refuses private keys readable by the group. Preserve strict
+    # permissions after the general storage permissions above, on every start.
+    find storage/app/private/ssh -type d -exec chmod 700 {} +
+    find storage/app/private/ssh -type f -exec chmod 600 {} +
+fi
 
 # Explicit SQLite connection: never run migrations or index creation on Overleaf.
 su -s /bin/sh www-data -c 'php artisan config:clear && php artisan package:discover --ansi && php artisan migrate --database=sqlite --force && php artisan config:cache && php artisan view:cache'
