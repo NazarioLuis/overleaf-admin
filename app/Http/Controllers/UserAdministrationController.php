@@ -36,7 +36,7 @@ final class UserAdministrationController extends Controller
     public function execute(Request $request, Catalog $catalog, UserAdministration $administration, string $id, string $action)
     {
         $user = $this->target($catalog, $administration, $id);
-        $input = $request->validate(['confirmation' => 'required|string|max:4096', 'email' => 'required|string|email|max:254', 'password' => 'required|string|max:72']);
+        $input = $request->validate(['confirmation' => 'required|string|max:4096', 'email' => 'required|string|email|max:254']);
         try {
             $snapshot = json_decode(Crypt::decryptString($input['confirmation']), true, flags: JSON_THROW_ON_ERROR);
         } catch (\Throwable) {
@@ -57,14 +57,13 @@ final class UserAdministrationController extends Controller
             throw ValidationException::withMessages(['email' => 'Escribe el correo del usuario seleccionado, no el correo del administrador.']);
         }
         try {
-            $valid = Auth::validate(['email' => Auth::user()->email, 'password' => $input['password']]);
+            $valid = Auth::getProvider()->retrieveById(Auth::id()) !== null;
         } catch (\Throwable) {
             abort(503);
         }
         if (! $valid) {
-            Audit::record('user_admin_password_rejected', $id);
-
-            return back()->withErrors(['password' => 'No se pudo revalidar tu contraseña y tus permisos.']);
+            Audit::record('user_admin_authorization_rejected', $id);
+            abort(403, 'Tu cuenta ya no tiene permisos administrativos.');
         }
         $lock = Cache::lock('user-admin:'.$user['_id'], 210);
         if (! $lock->get()) {

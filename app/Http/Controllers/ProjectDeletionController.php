@@ -38,7 +38,7 @@ final class ProjectDeletionController extends Controller
     public function destroy(Request $request, Reader $reader, ProjectDeletion $deletion, string $id)
     {
         abort_unless($deletion->enabled(), 403, 'El Manager está en modo de solo lectura.');
-        $input = $request->validate(['confirmation' => 'required|string|max:4096', 'project_id' => 'required|string|size:24', 'password' => 'required|string|max:72']);
+        $input = $request->validate(['confirmation' => 'required|string|max:4096', 'project_id' => 'required|string|size:24']);
         $project = $this->project($reader, $id);
         try {
             $snapshot = json_decode(Crypt::decryptString($input['confirmation']), true, flags: JSON_THROW_ON_ERROR);
@@ -53,27 +53,26 @@ final class ProjectDeletionController extends Controller
             throw ValidationException::withMessages(['project_id' => 'El ID no coincide, el proyecto cambió o la confirmación caducó. Vuelve a revisar sus datos.']);
         }
         try {
-            $valid = Auth::validate(['email' => Auth::user()->email, 'password' => $input['password']]);
+            $valid = Auth::getProvider()->retrieveById(Auth::id()) !== null;
         } catch (\Throwable) {
             abort(503);
         }
         if (! $valid) {
-            Audit::record('project_delete_password_rejected', (string) $project['_id']);
-
-            return back()->withErrors(['password' => 'No se pudo revalidar tu contraseña y tus permisos.']);
+            Audit::record('project_delete_authorization_rejected', (string) $project['_id']);
+            abort(403, 'Tu cuenta ya no tiene permisos administrativos.');
         }
-        $lock = Cache::lock('project-delete:'.$project['_id'], 150);
+        $lock = Cache::lock('project-delete:'.$project['_id'], 210);
         if (! $lock->get()) {
             return back()->withErrors(['project_id' => 'Ya hay una eliminación en curso para este proyecto.']);
         }
         try {
             Audit::record('project_delete_requested', (string) $project['_id']);
             try {
-                $deletion->delete((string) $project['_id'], Auth::user()->email, $input['password']);
+                $deletion->delete((string) $project['_id'], Auth::id(), (string) ($project['owner_ref'] ?? ''), $project['name'] ?? '');
             } catch (\Throwable) {
                 Audit::record('project_delete_unconfirmed', (string) $project['_id']);
 
-                return back()->withErrors(['project_id' => 'Overleaf no confirmó la eliminación. Revisa el estado del proyecto antes de reintentar.']);
+                return back()->withErrors(['project_id' => 'Overleaf no confirmó la eliminación. Revisa la conexión SSH y el estado del proyecto antes de reintentar.']);
             }
             Audit::record('project_deleted', (string) $project['_id']);
 

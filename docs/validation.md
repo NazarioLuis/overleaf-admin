@@ -4,7 +4,7 @@ Fecha: 27/11/2026. Entorno local Windows, PHP 8.2.35. No se modificó la instala
 
 | Comprobación | Resultado y alcance |
 | --- | --- |
-| PHPUnit 11.5.58 | **72 pruebas, 329 aserciones** correctas tras corregir la confirmación de administración de cuentas. SQLite en memoria, lector MongoDB, HTTP de Overleaf y procesos SSH simulados; BSON usa la extensión oficial real. |
+| PHPUnit 11.5.58 | **75 pruebas, 354 aserciones** correctas tras simplificar las confirmaciones y añadir invitación y papelera. SQLite en memoria, lector MongoDB y procesos SSH simulados; BSON usa la extensión oficial real. |
 | Autenticación | Login administrativo, credenciales incorrectas, usuario normal, usuario eliminado, versión desconocida, suspensión, reconfirmación, cuentas de espera, MFA, identidades externas, SSO administrado y roles parciales. |
 | Sesiones y autorización | Rotación de sesión y ausencia de hashes en ella; revocación administrativa en petición siguiente y en petición HTTP real al endpoint Livewire. Sin tabla local de usuarios. |
 | Seguridad HTTP | CSRF activado expresamente para su prueba; límite de intentos, rutas protegidas y ausencia de registro/recuperación pública. Un fallo simulado de conexión retorna 503 sin mostrar URI. |
@@ -31,7 +31,7 @@ La extensión MongoDB 2.5.8 para PHP 8.2 NTS/x64 se descargó de las publicacion
 
 El acceso local de esta instalación fue confirmado por el usuario como simple, sin autenticación externa, MFA, CAPTCHA ni comprobación HIBP activos. La versión e imagen se identificaron desde `overleaf-authentication.txt`. Esta revisión no equivale a inspección remota en vivo de sus ajustes. El ejemplo de entorno se limita a ese perfil confirmado; si cambia la versión o se habilitan controles adicionales, debe cerrarse el acceso hasta revisar la integración.
 
-## Ampliación: eliminación administrativa de proyectos
+## Ampliación inicial: eliminación por HTTP (sustituida por SSH)
 
 Se añadió la confirmación y eliminación de proyectos ajenos mediante HTTP a Overleaf, manteniendo MongoDB de solo lectura. La opción respeta `OVERLEAF_READ_ONLY`; requiere contraseña actual, CSRF de Laravel y Overleaf, confirmación cifrada ligada al administrador y al proyecto, caducidad, reautenticación y bloqueo de operaciones simultáneas. La confirmación nativa esperada es HTTP 200 con cuerpo `OK`; redirecciones, HTML y errores no se notifican como éxito.
 
@@ -64,3 +64,15 @@ Pendiente: construir la imagen con OpenSSH y validar conexión, clave, permisos 
 Se corrigió una directiva Blade `@else` pegada al texto que se mostraba literalmente. Cada acción ahora muestra únicamente su advertencia. El correo de confirmación del destinatario admite diferencias de mayúsculas y espacios exteriores, manteniendo la validación del usuario, acción, administrador, estado y vencimiento de la confirmación cifrada. Se muestra por separado la identidad del administrador para distinguirla del correo del destinatario y orientar el autocompletado del navegador.
 
 Los errores diferencian correo incorrecto, formulario inválido, cuenta/acción/administrador distintos, caducidad y cambio de datos o estado. La causa exacta del rechazo informado en el servidor no pudo determinarse a partir del antiguo mensaje genérico. Las regresiones verifican las tres advertencias, normalización del correo y mensajes específicos, y comprueban que una confirmación inválida nunca ejecuta SSH. Resultado: **72 pruebas PHP, 329 aserciones** y compilación de vistas correctas. No se realizaron operaciones sobre cuentas reales.
+
+## Confirmaciones sin contraseña, invitación y papelera
+
+Las operaciones de cuentas solicitan solo el correo del destinatario; la eliminación de proyectos conserva la confirmación por ID. Se retiró la segunda solicitud de contraseña tanto de las vistas como de la validación de las acciones. La autorización actual se vuelve a consultar mediante el proveedor de usuarios y dentro del script de Overleaf; permanecen CSRF, modo de solo lectura, confirmaciones cifradas con caducidad, límites y bloqueos de concurrencia.
+
+La eliminación de proyectos ahora utiliza la misma configuración SSH que las cuentas y delega en `AuthorizationManager.canUserAdminProject` y `ProjectDeleter.deleteProject`, verificando propietario y nombre antes de actuar y ausencia del proyecto después. El mecanismo HTTP anterior con login por operación fue retirado. No se guardan contraseñas ni cookies de Overleaf para realizar estas acciones. El límite del proceso es 180 segundos y el bloqueo de proyecto se ajustó a 210 segundos.
+
+El directorio de usuarios enlaza al formulario nativo `/admin/register` de `OVERLEAF_BASE_URL`, independiente del prefijo del Manager. Se contrastó esa ruta con la documentación oficial de gestión de usuarios de Overleaf. No se enviaron invitaciones durante el desarrollo.
+
+La proyección de proyectos incorpora el campo observado `trashed`. La columna Papelera distingue la situación del propietario; en la ficha de una persona muestra la situación de esa persona. Un campo ausente se muestra como no disponible y no se interpreta como papelera vacía. Las pruebas cubren papelera del propietario, de colaboradores, valores ausentes, recuento sin duplicados, renderizado de ambas vistas y enlace de invitación.
+
+Resultado: **75 pruebas PHP y 354 aserciones**, más **8 pruebas Node** con módulos nativos simulados. También se comprobaron compilación de vistas, recursos Vite y sintaxis del script. Pendiente validar SSH y las operaciones reales en CE 6.3.4; ninguna cuenta ni proyecto real se modificó y no se verificó el envío real de correo de invitación.

@@ -19,6 +19,20 @@ final class UserAdministration
             || ! preg_match('/^[a-f0-9]{24}$/D', $actorId) || ! preg_match('/^[a-f0-9]{24}$/D', $targetId) || $actorId === $targetId) {
             throw new RuntimeException('Operación no permitida.');
         }
+        $this->run(compact('action', 'actorId', 'targetId', 'email', 'ip'));
+    }
+
+    public function deleteProject(string $actorId, string $targetId, string $ownerId, string $name, string $ip): void
+    {
+        if (! app(ProjectDeletion::class)->enabled() || ! preg_match('/^[a-f0-9]{24}$/D', $actorId)
+            || ! preg_match('/^[a-f0-9]{24}$/D', $targetId) || ! preg_match('/^[a-f0-9]{24}$/D', $ownerId)) {
+            throw new RuntimeException('Operación no permitida.');
+        }
+        $this->run(['action' => 'project-delete'] + compact('actorId', 'targetId', 'ownerId', 'name', 'ip'));
+    }
+
+    private function run(array $data): void
+    {
         $settings = config('overleaf.user_admin');
         if (! preg_match('/^[a-zA-Z0-9][a-zA-Z0-9.:-]*$/D', $settings['host'])
             || ! preg_match('/^[a-z_][a-z0-9_-]*$/iD', $settings['user'])
@@ -27,7 +41,7 @@ final class UserAdministration
             || ! is_readable($settings['key']) || ! is_readable($settings['known_hosts'])) {
             throw new RuntimeException('Configura la conexión SSH y los archivos de confianza.');
         }
-        $payload = base64_encode(json_encode(compact('action', 'actorId', 'targetId', 'email', 'ip'), JSON_THROW_ON_ERROR));
+        $payload = base64_encode(json_encode($data, JSON_THROW_ON_ERROR));
         $script = "const payload = JSON.parse(Buffer.from('".$payload."', 'base64').toString('utf8'));\n".file_get_contents(base_path('scripts/overleaf-user-admin.mjs'));
         $command = ['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=10',
             '-o', 'UserKnownHostsFile='.$settings['known_hosts'], '-i', $settings['key'], '-p', (string) $settings['port'],
@@ -37,7 +51,7 @@ final class UserAdministration
         foreach (explode("\n", $response->output()) as $line) {
             if (str_starts_with($line, 'OVERLEAF_MANAGER_RESULT:')) {
                 $result = json_decode(substr($line, strlen('OVERLEAF_MANAGER_RESULT:')), true);
-                $success = ($result['ok'] ?? false) === true && ($result['targetId'] ?? '') === $targetId && ($result['action'] ?? '') === $action;
+                $success = ($result['ok'] ?? false) === true && ($result['targetId'] ?? '') === $data['targetId'] && ($result['action'] ?? '') === $data['action'];
             }
         }
         if (! $response->successful() || ! $success) {

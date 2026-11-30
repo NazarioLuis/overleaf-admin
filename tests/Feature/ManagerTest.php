@@ -76,12 +76,12 @@ final class ManagerTest extends TestCase
         $id = new ObjectId('507f1f77bcf86cd799439011');
         $reader = Mockery::mock(Reader::class);
         $reader->shouldReceive('one')->with('users', Mockery::type('array'), Mockery::type('array'))->andReturn(['_id' => $id, 'first_name' => 'Ana', 'email' => 'admin@example.test']);
-        $reader->shouldReceive('find')->with('projects', Mockery::type('array'), Mockery::type('array'))->andReturn([['_id' => new ObjectId, 'owner_ref' => $id, 'name' => 'Proyecto propio', 'collaberator_refs' => []]]);
+        $reader->shouldReceive('find')->with('projects', Mockery::type('array'), Mockery::type('array'))->andReturn([['_id' => new ObjectId, 'owner_ref' => $id, 'name' => 'Proyecto propio', 'collaberator_refs' => [], 'trashed' => [$id]]]);
         $reader->shouldReceive('count')->with('projects', Mockery::type('array'))->andReturn(1);
         $reader->shouldReceive('find')->with('projectInvites', Mockery::on(fn ($filter) => isset($filter['$or'][1]['sendingUserId'], $filter['expires']['$gt'])), Mockery::type('array'))->andReturn([['projectId' => new ObjectId, 'sendingUserId' => $id, 'email' => 'colaborador@example.test', 'privileges' => 'readOnly']]);
         $reader->shouldReceive('find')->with('userAuditLogEntries', Mockery::type('array'), Mockery::on(fn ($options) => ! isset($options['projection']['info'])))->andReturn([['operation' => 'login']]);
         $this->app->instance(Reader::class, $reader);
-        $this->get('/usuarios/'.$id)->assertOk()->assertSee('Proyecto propio')->assertSee('Propietario')->assertSee('Enviada')->assertSee('colaborador@example.test')->assertSee('Auditoría de Overleaf');
+        $this->get('/usuarios/'.$id)->assertOk()->assertSee('Proyecto propio')->assertSee('Propietario')->assertSee('Enviada')->assertSee('colaborador@example.test')->assertSee('Auditoría de Overleaf')->assertSee('En papelera de este usuario');
         $this->assertDatabaseHas('manager_audits', ['action' => 'user_view', 'subject_id' => (string) $id]);
     }
 

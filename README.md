@@ -4,7 +4,7 @@ Overleaf Manager es un panel web para administrar una instalación existente de 
 
 Se accede con el correo y la contraseña de un administrador existente de Overleaf. La integración actual contempla autenticación local simple, sin MFA ni autenticación externa. El Manager mantiene una sesión independiente y comprueba los permisos administrativos en cada solicitud.
 
-La aplicación está desarrollada con Laravel y Livewire y se ejecuta en un único contenedor PHP/Apache. Consulta el MongoDB existente de Overleaf y utiliza SQLite para sus sesiones, caché y auditoría. La eliminación de proyectos se solicita al propio Overleaf mediante HTTPS; el Manager no escribe directamente en MongoDB. Los recursos frontend se compilan al construir la imagen y no requieren un servidor Node en producción.
+La aplicación está desarrollada con Laravel y Livewire y se ejecuta en un único contenedor PHP/Apache. Consulta el MongoDB existente de Overleaf y utiliza SQLite para sus sesiones, caché y auditoría. La eliminación de proyectos y las operaciones de cuentas utilizan una conexión SSH para ejecutar los módulos nativos dentro de Overleaf; el Manager no escribe directamente en MongoDB. Los recursos frontend se compilan al construir la imagen y no requieren un servidor Node en producción.
 
 ## Requisitos
 
@@ -105,7 +105,7 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_read_timeout 120s;
+        proxy_read_timeout 240s;
     }
 }
 ```
@@ -114,7 +114,7 @@ Ajustar el dominio y las rutas de los certificados. Configurar `TRUSTED_PROXIES`
 
 Si el proxy está en otro contenedor de la red compartida, usar como destino `http://overleaf-manager:80`. Si está en otro servidor, configurar `MANAGER_BIND` con una IP accesible y permitir el puerto únicamente desde el proxy mediante el firewall.
 
-Para una prueba local mediante HTTP, cambiar `APP_URL=http://127.0.0.1:8085` y `SESSION_SECURE_COOKIE=false`. La eliminación de proyectos sigue requiriendo que `OVERLEAF_BASE_URL` use HTTPS.
+Para una prueba local mediante HTTP, cambiar `APP_URL=http://127.0.0.1:8085` y `SESSION_SECURE_COOKIE=false`. Las operaciones administrativas requieren la configuración SSH descrita más adelante.
 
 ### Acceso bajo `/manager` en el mismo dominio de Overleaf
 
@@ -135,7 +135,7 @@ location ^~ /manager/ {
     proxy_set_header X-Forwarded-Port $server_port;
     proxy_set_header X-Forwarded-Prefix /manager;
     proxy_connect_timeout 60s;
-    proxy_read_timeout 120s;
+    proxy_read_timeout 240s;
     proxy_send_timeout 120s;
 }
 ```
@@ -200,7 +200,11 @@ Aplicar el cambio:
 docker compose up -d --force-recreate
 ```
 
-La opción aparece en **Proyectos → Eliminar**. Exige confirmar el ID y la contraseña del administrador. Overleaf debe autorizar y ejecutar la operación; su configuración determina la retención y recuperación de los datos eliminados. La integración de eliminación está pendiente de validación contra la instancia real de CE 6.3.4.
+La opción aparece en **Proyectos → Eliminar**. Exige confirmar el ID, sin volver a pedir la contraseña. Debe estar configurada la conexión SSH de la siguiente sección; `OVERLEAF_USER_ADMIN_ENABLED` solo controla las operaciones sobre cuentas, no la eliminación de proyectos. El script verifica al administrador y llama a `AuthorizationManager.canUserAdminProject` y `ProjectDeleter.deleteProject` de Overleaf. No se guarda la contraseña ni una sesión web de Overleaf. La configuración de Overleaf determina la retención y recuperación de los datos eliminados. La integración está pendiente de validación contra la instancia real de CE 6.3.4.
+
+La columna **Papelera** distingue la papelera del propietario y muestra cuántos usuarios tienen allí el proyecto. En la ficha de una persona, la etiqueta se refiere a la papelera de esa persona. El dato procede de `projects.trashed`, una lista de usuarios: no es una eliminación global. Si el dato no está disponible, se indica expresamente.
+
+En **Usuarios → Invitar nuevo usuario**, el enlace abre `/admin/register` de la instalación configurada en `OVERLEAF_BASE_URL`. Se utiliza el formulario nativo de Overleaf, con su sesión independiente; el envío de correo depende de su configuración de correo.
 
 ## Eliminar, deshabilitar o reactivar usuarios
 
@@ -243,7 +247,7 @@ docker compose exec overleaf-manager chmod 600 /var/www/html/storage/app/private
 
 Verificar que el servidor y el contenedor de SSH corresponden a la misma instalación MongoDB consultada por el Manager. Las rutas de módulos utilizadas son las de `/overleaf/services/web`; otra estructura requiere adaptar la integración antes de habilitarla. La conexión SSH puede necesitar acceso desde la red Docker al host: no se abren puertos automáticamente.
 
-Cada operación exige escribir el correo completo del destinatario y la contraseña del administrador. La confirmación caduca a los 10 minutos y está vinculada a la cuenta, acción y administrador. Se revalidan permisos tanto en Laravel como dentro de Overleaf, se impide modificar la cuenta propia desde esta herramienta y se registran solicitud y resultado en la auditoría. Nunca se envía la contraseña del administrador por SSH. Se comprueba la existencia de las funciones nativas antes de usarlas; la compatibilidad y los efectos reales deben validarse en la instalación de CE 6.3.4. Esta integración viene **desactivada por defecto**.
+Cada operación de cuentas exige escribir solo el correo completo del destinatario; la contraseña se solicita únicamente al iniciar sesión en el Manager. La confirmación caduca a los 10 minutos y está vinculada a la cuenta, acción y administrador. Se revalidan los permisos actuales tanto en Laravel como dentro de Overleaf, se impide modificar la cuenta propia desde esta herramienta y se registran solicitud y resultado en la auditoría. Nunca se envía ni guarda la contraseña del administrador para estas operaciones. Se comprueba la existencia de las funciones nativas antes de usarlas; la compatibilidad y los efectos reales deben validarse en la instalación de CE 6.3.4. La administración de cuentas viene **desactivada por defecto**. Los procesos SSH tienen un límite de 180 segundos; los ejemplos del proxy usan 240 segundos para dar margen a la respuesta.
 
 ## Persistencia, actualizaciones y parada
 

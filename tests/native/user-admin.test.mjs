@@ -11,6 +11,7 @@ async function run(action, options = {}) {
     const events = [];
     const actor = { _id: actorId, isAdmin: true, ...options.actor };
     const target = { _id: targetId, email: 'target@example.test', ...options.target };
+    const project = { _id: targetId, name: 'Proyecto', owner_ref: '507f1f77bcf86cd799439033', ...options.project };
     const User = {
         findById: id => ({ lean: () => ({ exec: async () => id === actorId ? actor : target }) }),
         countDocuments: () => ({ exec: async () => 2 }),
@@ -21,13 +22,19 @@ async function run(action, options = {}) {
     const sessions = { promises: { removeSessionsFromRedis: async () => { events.push('sessions'); if (options.failSessions) throw new Error('unavailable'); } } };
     const audit = { promises: { addEntry: async () => events.push('audit') } };
     const deleter = { promises: { deleteUser: async (id, args) => { assert.equal(id, targetId); assert.equal(args.deleterUser._id, actorId); events.push('delete'); } } };
+    const Project = { findById: () => ({ lean: () => ({ exec: async () => project }) }), exists: async () => !events.includes('project-delete') };
+    const projectDeleter = { promises: { deleteProject: async (id, args) => { assert.equal(id, targetId); assert.equal(args.deleterUser._id, actorId); assert.equal(args.deletedReason, 'user'); events.push('project-delete'); } } };
+    const authorization = { promises: { canUserAdminProject: async () => !options.denyProject } };
     const logs = [];
     const context = createContext({ console: { log: value => logs.push(value) }, process: { exit: code => events.push('exit:'+code) } });
-    const payload = { action, actorId, targetId, email: target.email, ip: '127.0.0.1', ...options.payload };
+    const payload = { action, actorId, targetId, email: target.email, ip: '127.0.0.1', ownerId: '507f1f77bcf86cd799439033', name: 'Proyecto', ...options.payload };
     const module = new SourceTextModule('const payload = '+JSON.stringify(payload)+';\n'+source, {
         context,
         importModuleDynamically: async path => {
-            const values = path.endsWith('/User.mjs') ? { User } : { default: path.includes('UserSessionsManager') ? sessions : path.includes('UserAuditLogHandler') ? audit : deleter };
+            const values = path.endsWith('/User.mjs') ? { User }
+                : path.endsWith('/Project.mjs') ? { Project }
+                : path.endsWith('/DeletedProjectReasons.mjs') ? { DeletedProjectReasons: { USER: 'user' } }
+                : { default: path.includes('AuthorizationManager') ? authorization : path.includes('ProjectDeleter') ? projectDeleter : path.includes('UserSessionsManager') ? sessions : path.includes('UserAuditLogHandler') ? audit : deleter };
             const dependency = new SyntheticModule(Object.keys(values), function () { for (const [key, value] of Object.entries(values)) this.setExport(key, value); }, { context });
             await dependency.link(() => {});
             await dependency.evaluate();
@@ -72,4 +79,16 @@ test('session cleanup failure reports partial outcome without success', async ()
     assert.equal(value.target.suspended, true);
     assert.deepEqual(value.events, ['update', 'sessions', 'exit:1']);
     assert.equal(value.result.ok, false);
+});
+test('project deletion uses native authorization and deleter without a password', async () => {
+    const value = await run('project-delete');
+    assert.deepEqual(value.events, ['project-delete', 'exit:0']);
+    assert.equal(value.result.ok, true);
+});
+test('project denial and changed owner prevent deletion', async () => {
+    for (const options of [{ denyProject: true }, { project: { owner_ref: actorId } }, { project: { name: 'Renombrado' } }]) {
+        const value = await run('project-delete', options);
+        assert.deepEqual(value.events, ['exit:1']);
+        assert.equal(value.result.ok, false);
+    }
 });

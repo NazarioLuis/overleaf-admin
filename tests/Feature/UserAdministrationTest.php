@@ -50,7 +50,9 @@ final class UserAdministrationTest extends TestCase
         $html = $this->get($this->url($action))->assertOk()->getContent();
         preg_match('/name="confirmation" value="([^"]+)"/', $html, $match);
 
-        return ['confirmation' => html_entity_decode($match[1], ENT_QUOTES, 'UTF-8'), 'email' => $this->target['email'], 'password' => 'Example-secure-42'];
+        $this->assertStringNotContainsString('type="password"', $html);
+
+        return ['confirmation' => html_entity_decode($match[1], ENT_QUOTES, 'UTF-8'), 'email' => $this->target['email']];
     }
 
     public function test_admin_can_suspend_and_resume_another_account_via_native_runner(): void
@@ -98,14 +100,11 @@ final class UserAdministrationTest extends TestCase
         Process::assertNothingRan();
     }
 
-    public function test_wrong_password_or_revoked_permissions_do_not_execute_ssh(): void
+    public function test_revoked_permissions_do_not_execute_ssh(): void
     {
         $input = $this->input('delete');
-        $input['password'] = 'incorrect';
-        $this->post($this->url('delete'), $input)->assertSessionHasErrors('password');
-        $input['password'] = 'Example-secure-42';
         $this->actor['isAdmin'] = false;
-        $this->post($this->url('delete'), $input)->assertSessionHasErrors('password');
+        $this->post($this->url('delete'), $input)->assertForbidden();
         Process::assertNothingRan();
     }
 

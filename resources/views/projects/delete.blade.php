@@ -11,7 +11,6 @@
             @csrf @method('DELETE')
             <input type="hidden" name="confirmation" value="{{ $confirmation }}">
             <label for="project_id">Escribe el ID completo del proyecto para confirmar</label><input id="project_id" name="project_id" required minlength="24" maxlength="24" autocomplete="off">
-            <label for="password" style="margin-top:18px">Tu contraseña de administrador de Overleaf</label><input id="password" name="password" type="password" required maxlength="72" autocomplete="current-password">
             <div class="actions" style="margin-top:22px"><button class="button">Eliminar proyecto</button><a class="button secondary" href="{{ route('projects') }}">Cancelar</a></div>
         </form>
     </section>

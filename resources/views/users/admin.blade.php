@@ -17,9 +17,6 @@
             @csrf <input type="hidden" name="confirmation" value="{{ $confirmation }}">
             <label for="target-email">Escribe el correo del usuario seleccionado: {{ $user['email'] }}</label>
             <input id="target-email" type="text" inputmode="email" name="email" value="{{ old('email') }}" required autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254">
-            <label for="admin-identity" style="margin-top:18px">Administrador que confirma la operación</label>
-            <input id="admin-identity" type="text" name="admin_identity" value="{{ auth()->user()->email }}" autocomplete="username" readonly>
-            <label for="admin-password" style="margin-top:18px">Tu contraseña de administrador</label><input id="admin-password" type="password" name="password" required autocomplete="current-password" maxlength="72">
             <div class="actions" style="margin-top:22px"><button class="button">{{ ['delete' => 'Eliminar cuenta y sus proyectos', 'suspend' => 'Deshabilitar cuenta', 'resume' => 'Reactivar cuenta'][$action] }}</button><a class="button secondary" href="{{ route('users.show', (string) $user['_id']) }}">Cancelar</a></div>
         </form>
     </section>

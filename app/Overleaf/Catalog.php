@@ -13,7 +13,7 @@ final class Catalog
 {
     public const USER_FIELDS = ['_id' => 1, 'email' => 1, 'first_name' => 1, 'last_name' => 1, 'isAdmin' => 1, 'holdingAccount' => 1, 'suspended' => 1, 'signUpDate' => 1, 'lastLoggedIn' => 1, 'lastActive' => 1, 'role' => 1];
 
-    public const PROJECT_FIELDS = ['_id' => 1, 'name' => 1, 'owner_ref' => 1, 'lastUpdated' => 1, 'lastOpened' => 1, 'collaberator_refs' => 1, 'readOnly_refs' => 1, 'reviewer_refs' => 1, 'tokenAccessReadAndWrite_refs' => 1, 'tokenAccessReadOnly_refs' => 1, 'active' => 1];
+    public const PROJECT_FIELDS = ['_id' => 1, 'name' => 1, 'owner_ref' => 1, 'lastUpdated' => 1, 'lastOpened' => 1, 'collaberator_refs' => 1, 'readOnly_refs' => 1, 'reviewer_refs' => 1, 'tokenAccessReadAndWrite_refs' => 1, 'tokenAccessReadOnly_refs' => 1, 'active' => 1, 'trashed' => 1];
 
     public const MEMBERS = ['collaberator_refs' => 'Edición', 'readOnly_refs' => 'Lectura', 'reviewer_refs' => 'Revisión', 'tokenAccessReadAndWrite_refs' => 'Edición mediante enlace', 'tokenAccessReadOnly_refs' => 'Lectura mediante enlace'];
 
@@ -23,6 +23,19 @@ final class Catalog
     {
         return $value instanceof UTCDateTime
             ? CarbonImmutable::instance($value->toDateTime())->setTimezone(config('app.timezone'))->format('d/m/Y H:i') : 'No disponible';
+    }
+
+    public static function trashInfo(array $project, ?string $userId = null): array
+    {
+        if (! isset($project['trashed']) || ! is_array($project['trashed'])) {
+            return ['known' => false, 'owner' => null, 'user' => null, 'count' => 0];
+        }
+        $ids = array_unique(array_map('strval', $project['trashed']));
+
+        return ['known' => true,
+            'owner' => isset($project['owner_ref']) ? in_array((string) $project['owner_ref'], $ids, true) : null,
+            'user' => $userId !== null ? in_array($userId, $ids, true) : null,
+            'count' => count($ids)];
     }
 
     public function userFilter(array $filters): array

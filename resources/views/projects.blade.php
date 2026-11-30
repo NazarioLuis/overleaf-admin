@@ -13,13 +13,15 @@
         @if($errors->any())<p class="notice error" role="alert">{{ $errors->first() }}</p>@endif
     </section>
     <section class="panel"><div class="table-scroll"><table>
-        <thead><tr><th>Proyecto</th><th>ID del propietario</th><th>Modificación</th><th>Última apertura</th><th>Acciones</th></tr></thead>
+        <thead><tr><th>Proyecto</th><th>ID del propietario</th><th>Papelera</th><th>Modificación</th><th>Última apertura</th><th>Acciones</th></tr></thead>
         <tbody>@forelse($projects as $project)<tr>
             <td><strong>{{ $project['name'] ?? 'Sin nombre' }}</strong><small>{{ $project['_id'] }}</small></td>
             <td>@if(isset($project['owner_ref']))<a href="{{ route('users.show', (string) $project['owner_ref']) }}">{{ (string) $project['owner_ref'] }}</a>@else No disponible @endif</td>
+            <td><x-project-trash :project="$project" /></td>
             <td>{{ \App\Overleaf\Catalog::date($project['lastUpdated'] ?? null) }}</td>
             <td>{{ \App\Overleaf\Catalog::date($project['lastOpened'] ?? null) }}</td>
             <td>@if(app(\App\Overleaf\ProjectDeletion::class)->enabled())<a href="{{ route('projects.delete', (string) $project['_id']) }}">Eliminar</a>@else<span class="muted">Solo consulta</span>@endif</td>
-        </tr>@empty<tr><td colspan="5">Sin proyectos</td></tr>@endforelse</tbody>
+        </tr>@empty<tr><td colspan="6">Sin proyectos</td></tr>@endforelse</tbody>
     </table></div><div class="pagination">{{ $projects->links() }}</div></section>
+    <p class="data-note">La papelera es individual: un proyecto puede estar en la del propietario y seguir visible para colaboradores. Enviarlo a la papelera no equivale a eliminarlo para todos.</p>
 </x-layout>
