@@ -1,0 +1,104 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Overleaf\AdministrationFailure;
+use App\Overleaf\InvitationSpreadsheet;
+use App\Overleaf\UserAdministration;
+use App\Services\Audit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
+
+final class InvitationImportController extends Controller
+{
+    private const TTL = 7200;
+
+    public function create(UserAdministration $administration)
+    {
+        abort_unless($administration->enabled(), 403);
+
+        return view('users.import');
+    }
+
+    public function preview(Request $request, UserAdministration $administration, InvitationSpreadsheet $sheet)
+    {
+        abort_unless($administration->enabled(), 403);
+        $request->validate(['file' => 'required|file|max:5120|extensions:xlsx,xls']);
+        $rows = $sheet->read($request->file('file'));
+        $batch = (string) Str::uuid();
+        Cache::put('invitation-import:'.$batch, ['actor' => Auth::id(), 'rows' => $rows], self::TTL);
+        Audit::record('user_invite_import_preview', $batch);
+
+        return redirect()->route('users.import.show', $batch);
+    }
+
+    private function batch(string $batch): array
+    {
+        $data = Cache::get('invitation-import:'.$batch);
+        abort_unless(is_array($data) && $data['actor'] === Auth::id(), 404, 'La importación caducó o no está disponible. Vuelve a cargar la planilla.');
+
+        return $data;
+    }
+
+    public function show(UserAdministration $administration, string $batch)
+    {
+        abort_unless($administration->enabled(), 403);
+
+        return view('users.import', ['batch' => $batch, 'rows' => $this->batch($batch)['rows']]);
+    }
+
+    public function send(Request $request, UserAdministration $administration, InvitationSpreadsheet $sheet, string $batch, string $index)
+    {
+        abort_unless($administration->enabled(), 403);
+        try {
+            $authorized = Auth::getProvider()->retrieveById(Auth::id()) !== null;
+        } catch (\Throwable) {
+            abort(503);
+        }
+        abort_unless($authorized, 403);
+        $lock = Cache::lock('invitation-import-lock:'.$batch, 210);
+        abort_unless($lock->get(), 409, 'Hay un envío en curso.');
+        try {
+            $data = $this->batch($batch);
+            abort_unless(isset($data['rows'][$index]), 404);
+            $row = $data['rows'][$index];
+            if ($row['state'] !== 'pending') {
+                return response()->json($row);
+            }
+            $emailLock = Cache::lock('user-invite:'.hash('sha256', $row['email']), 210);
+            abort_unless($emailLock->get(), 409, 'Ya hay una invitación en curso para ese correo.');
+            try {
+                if (isset($sheet->registered([$row['email']])[$row['email']])) {
+                    $row['state'] = 'existing';
+                } else {
+                    // Persist before executing: a lost HTTP response must never cause a second invitation.
+                    $row['state'] = 'processing';
+                    $row['message'] = 'En proceso o resultado sin confirmar. Revisa la cuenta antes de volver a invitar.';
+                    $data['rows'][$index] = $row;
+                    Cache::put('invitation-import:'.$batch, $data, self::TTL);
+                    Audit::record('user_invite_requested', $row['email']);
+                    try {
+                        $administration->invite(Auth::id(), $row['email']);
+                        $row['state'] = 'sent';
+                        $row['message'] = 'Overleaf confirmó el envío.';
+                        Audit::record('user_invite_confirmed', $row['email']);
+                    } catch (\Throwable $error) {
+                        $row['state'] = $error instanceof AdministrationFailure && $error->reason === 'email_registered' ? 'existing' : 'failed';
+                        $row['message'] = $error instanceof AdministrationFailure ? $error->getMessage() : 'Resultado sin confirmar. Revisa la cuenta antes de reintentar.';
+                        Audit::record('user_invite_unconfirmed', $row['email']);
+                    }
+                }
+                $data['rows'][$index] = $row;
+                Cache::put('invitation-import:'.$batch, $data, self::TTL);
+
+                return response()->json($row);
+            } finally {
+                $emailLock->release();
+            }
+        } finally {
+            $lock->release();
+        }
+    }
+}

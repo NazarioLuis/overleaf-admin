@@ -1,5 +1,6 @@
 import Chart from 'chart.js/auto';
 import './user-autocomplete';
+import './invitation-import';
 import { Livewire } from '../../vendor/livewire/livewire/dist/livewire.esm';
 
 // Load Livewire through Vite so both its assets and update requests respect

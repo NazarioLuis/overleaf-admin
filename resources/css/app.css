@@ -14,6 +14,9 @@
     button, input, select { font: inherit; } button { cursor: pointer; } button:disabled { opacity: .5; cursor: not-allowed; }
     input, select { width: 100%; border: 1px solid #dce3df; border-radius: 7px; padding: 10px 12px; background: white; color: #263c35; }
     input:focus, select:focus { outline: 2px solid #70aa89; outline-offset: 2px; }
+    [data-invitation-import] input[type="checkbox"] { width: 16px; height: 16px; padding: 0; accent-color: #28734a; }
+    .import-actions { flex-wrap: wrap; align-items: center; margin: 18px 0; }
+    .import-actions label { display: inline-flex; align-items: center; gap: 8px; margin: 0 8px 0 0; }
     label { display: block; color: #56665e; font-size: 12px; font-weight: 600; margin-bottom: 7px; }
     h1 { font-size: 29px; font-weight: 650; letter-spacing: -.8px; line-height: 1.25; margin: 5px 0 9px; }
     h2 { font-size: 15px; font-weight: 650; margin: 0; } p { margin: 5px 0; }

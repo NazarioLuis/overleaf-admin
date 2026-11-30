@@ -18,6 +18,14 @@ La integración comprueba las funciones nativas disponibles antes de crear la cu
 
 En **Proyectos**, escribe al menos dos caracteres del nombre, apellido o correo del usuario para obtener sugerencias y pulsa **Filtrar** después de seleccionarlo. Puedes consultar proyectos propios, compartidos o ambos. El listado muestra el nombre y correo del propietario; **Ver detalles** abre la ficha con descripción, compilador, fechas disponibles, papelera, colaboradores y permisos, invitaciones vigentes y auditoría. El historial puede estar incompleto por la retención de Overleaf. Los datos que no estén registrados se indican como no disponibles.
 
+## Importar invitaciones desde Excel
+
+Abre **Usuarios → Invitar nuevo usuario → Importar usuarios desde Excel**. Sube un `.xlsx` o `.xls` cuya primera hoja tenga una cabecera **Correo** o **Email**. Las otras columnas se ignoran. Se admiten hasta 5 MB, 1.000 filas de datos y 50 columnas, más la fila de cabecera; los correos vacíos se omiten y las fórmulas no se evalúan.
+
+La vista previa distingue correos nuevos, ya registrados (incluidos secundarios, cuentas de espera y deshabilitadas), duplicados e inválidos. **Mostrar solo nuevos** está activado inicialmente. Revisa las casillas y pulsa **Enviar invitaciones seleccionadas**. Solo se envían las seleccionadas, una a una, con resultado por fila. Antes de cada envío se comprueba otra vez la existencia de la cuenta y se aplica el mismo flujo de invitación individual.
+
+Mantén la página abierta mientras se envían. Puedes detener el lote después de la invitación en curso. Un fallo detiene el proceso; las filas ya intentadas no se reenvían automáticamente. Si se pierde la conexión, usa **Actualizar resultados guardados** y verifica la cuenta antes de reintentar. Los resultados y correos se conservan temporalmente en la caché privada del Manager durante dos horas sin actividad, asociados al administrador; la planilla original no se almacena. No requiere un proceso de colas adicional y funciona bajo `/manager`.
+
 ## Requisitos
 
 - Docker Engine y Docker Compose v2 en el servidor de despliegue.

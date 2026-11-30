@@ -101,5 +101,7 @@ final class ManagerPrefixTest extends TestCase
         $this->post('http://manager.internal/login', ['email' => 'admin@example.test', 'password' => 'Example-secure-42'])->assertRedirect();
         Auth::forgetGuards();
         $this->get('http://manager.internal/usuarios/invitar')->assertOk()->assertSee('action="https://latex.facitec.edu.py/manager/usuarios/invitar"', false)->assertDontSee('type="password"', false);
+        Auth::forgetGuards();
+        $this->get('http://manager.internal/usuarios/importar')->assertOk()->assertSee('action="https://latex.facitec.edu.py/manager/usuarios/importar"', false);
     }
 }

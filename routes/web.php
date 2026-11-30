@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\InvitationImportController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\ManagerController;
 use App\Http\Controllers\ProjectDeletionController;
@@ -18,6 +19,10 @@ Route::middleware('overleaf.admin')->group(function () {
     Route::get('/usuarios', [ManagerController::class, 'users'])->name('users');
     Route::get('/usuarios/invitar', [UserInvitationController::class, 'create'])->name('users.invite');
     Route::post('/usuarios/invitar', [UserInvitationController::class, 'store'])->middleware('throttle:user-invitations')->name('users.invite.store');
+    Route::get('/usuarios/importar', [InvitationImportController::class, 'create'])->name('users.import');
+    Route::post('/usuarios/importar', [InvitationImportController::class, 'preview'])->middleware('throttle:exports')->name('users.import.preview');
+    Route::get('/usuarios/importar/{batch}', [InvitationImportController::class, 'show'])->whereUuid('batch')->name('users.import.show');
+    Route::post('/usuarios/importar/{batch}/{index}', [InvitationImportController::class, 'send'])->whereUuid('batch')->whereNumber('index')->middleware('throttle:import-invitations')->name('users.import.send');
     Route::get('/usuarios/sugerencias', [ManagerController::class, 'userSuggestions'])->middleware('throttle:user-suggestions')->name('users.suggestions');
     Route::get('/usuarios/exportar/{format}', ExportController::class)->whereIn('format', ['csv', 'xlsx'])->middleware('throttle:exports')->name('users.export');
     Route::get('/usuarios/{id}', [ManagerController::class, 'user'])->where('id', '[a-fA-F0-9]{24}')->name('users.show');

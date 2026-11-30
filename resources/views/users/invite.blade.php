@@ -2,6 +2,7 @@
     <a href="{{ route('users') }}">← Volver a usuarios</a>
     <div class="page-heading"><div><p class="eyebrow">REGISTRO DE CUENTAS</p><h1>Invitar nuevo usuario</h1></div></div>
     <section class="panel filters">
+        <p><a class="button secondary" href="{{ route('users.import') }}">Importar usuarios desde Excel</a></p>
         <p>Overleaf creará la cuenta y enviará un enlace para establecer su contraseña. El enlace caduca en siete días.</p>
         <p class="data-note">El correo saliente debe estar configurado en Overleaf. Si la cuenta ya existe, utiliza el registro nativo para reenviar su activación.</p>
         @if($errors->any())<p class="notice error" role="alert">{{ $errors->first() }}</p>@endif
