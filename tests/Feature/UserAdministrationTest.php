@@ -112,9 +112,9 @@ final class UserAdministrationTest extends TestCase
     public function test_confirmation_cannot_change_action_or_target_email(): void
     {
         $input = $this->input('delete');
-        $this->post($this->url('suspend'), $input)->assertSessionHasErrors('email');
+        $this->post($this->url('suspend'), $input)->assertSessionHasErrors('confirmation');
         $this->target['email'] = 'changed@example.test';
-        $this->post($this->url('delete'), $input)->assertSessionHasErrors('email');
+        $this->post($this->url('delete'), $input)->assertSessionHasErrors('confirmation');
         Process::assertNothingRan();
     }
 
@@ -122,7 +122,7 @@ final class UserAdministrationTest extends TestCase
     {
         $input = $this->input('delete');
         $this->travel(11)->minutes();
-        $this->post($this->url('delete'), $input)->assertSessionHasErrors('email');
+        $this->post($this->url('delete'), $input)->assertSessionHasErrors(['confirmation' => 'La confirmación caducó. Vuelve a abrirla desde la ficha del usuario.']);
         $this->assertStringNotContainsString('Example-secure-42', json_encode(session()->all()));
         Process::assertNothingRan();
     }
@@ -147,6 +147,51 @@ final class UserAdministrationTest extends TestCase
         $input = $this->input('delete');
         $this->app->instance('env', 'local');
         $this->post($this->url('delete'), $input)->assertStatus(419);
+        Process::assertNothingRan();
+    }
+
+    public function test_each_confirmation_renders_only_its_own_warning(): void
+    {
+        $warnings = [
+            'delete' => 'La eliminación también afecta a todos los proyectos propios',
+            'suspend' => 'Se bloquearán nuevos inicios de sesión',
+            'resume' => 'Se permitirá de nuevo el acceso a la cuenta',
+        ];
+        foreach ($warnings as $action => $warning) {
+            $response = $this->get($this->url($action))->assertOk()->assertSee($warning)->assertDontSee('@else')->assertDontSee('@endif');
+            foreach ($warnings as $otherAction => $otherWarning) {
+                if ($otherAction !== $action) {
+                    $response->assertDontSee($otherWarning);
+                }
+            }
+        }
+    }
+
+    public function test_target_email_confirmation_accepts_case_and_surrounding_spaces(): void
+    {
+        $input = $this->input('suspend');
+        $input['email'] = '  TARGET@EXAMPLE.TEST  ';
+        Process::fake(['*' => Process::result(output: 'OVERLEAF_MANAGER_RESULT:'.json_encode(['ok' => true, 'action' => 'suspend', 'targetId' => self::TARGET]))]);
+        $this->post($this->url('suspend'), $input)->assertRedirect('/usuarios/'.self::TARGET)->assertSessionHasNoErrors();
+    }
+
+    public function test_admin_email_in_target_field_gets_specific_error_without_running_ssh(): void
+    {
+        $input = $this->input('suspend');
+        $input['email'] = $this->actor['email'];
+        $this->post($this->url('suspend'), $input)->assertSessionHasErrors(['email' => 'Escribe el correo del usuario seleccionado, no el correo del administrador.']);
+        Process::assertNothingRan();
+    }
+
+    public function test_invalid_token_and_changed_user_state_get_specific_errors(): void
+    {
+        $input = $this->input('suspend');
+        $original = $input['confirmation'];
+        $input['confirmation'] = 'invalid';
+        $this->post($this->url('suspend'), $input)->assertSessionHasErrors(['confirmation' => 'El formulario no es válido. Vuelve a abrir la confirmación desde la ficha del usuario.']);
+        $input['confirmation'] = $original;
+        $this->target['suspended'] = true;
+        $this->post($this->url('suspend'), $input)->assertSessionHasErrors(['confirmation' => 'Los datos o el estado del usuario cambiaron. Actualiza su ficha y vuelve a confirmar.']);
         Process::assertNothingRan();
     }
 }

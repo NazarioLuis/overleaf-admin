@@ -40,12 +40,21 @@ final class UserAdministrationController extends Controller
         try {
             $snapshot = json_decode(Crypt::decryptString($input['confirmation']), true, flags: JSON_THROW_ON_ERROR);
         } catch (\Throwable) {
-            $snapshot = [];
+            throw ValidationException::withMessages(['confirmation' => 'El formulario no es válido. Vuelve a abrir la confirmación desde la ficha del usuario.']);
         }
-        if (! is_array($snapshot) || ($snapshot['id'] ?? '') !== (string) $user['_id'] || ($snapshot['email'] ?? '') !== $user['email']
-            || $input['email'] !== $user['email'] || ($snapshot['action'] ?? '') !== $action || ($snapshot['actor'] ?? '') !== Auth::id()
-            || ($snapshot['suspended'] ?? null) !== ! empty($user['suspended']) || ($snapshot['expires'] ?? 0) <= now()->timestamp) {
-            throw ValidationException::withMessages(['email' => 'La confirmación no coincide o caducó. Vuelve a revisar la cuenta.']);
+        if (! is_array($snapshot) || ($snapshot['id'] ?? '') !== (string) $user['_id']
+            || ($snapshot['action'] ?? '') !== $action || ($snapshot['actor'] ?? '') !== Auth::id()
+            || ! is_int($snapshot['expires'] ?? null)) {
+            throw ValidationException::withMessages(['confirmation' => 'El formulario no corresponde a esta cuenta, acción o administrador. Vuelve a abrirlo desde la ficha del usuario.']);
+        }
+        if ($snapshot['expires'] <= now()->timestamp) {
+            throw ValidationException::withMessages(['confirmation' => 'La confirmación caducó. Vuelve a abrirla desde la ficha del usuario.']);
+        }
+        if (($snapshot['email'] ?? '') !== $user['email'] || ($snapshot['suspended'] ?? null) !== ! empty($user['suspended'])) {
+            throw ValidationException::withMessages(['confirmation' => 'Los datos o el estado del usuario cambiaron. Actualiza su ficha y vuelve a confirmar.']);
+        }
+        if (mb_strtolower(trim($input['email'])) !== mb_strtolower(trim($user['email']))) {
+            throw ValidationException::withMessages(['email' => 'Escribe el correo del usuario seleccionado, no el correo del administrador.']);
         }
         try {
             $valid = Auth::validate(['email' => Auth::user()->email, 'password' => $input['password']]);

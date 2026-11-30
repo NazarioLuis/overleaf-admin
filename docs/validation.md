@@ -4,7 +4,7 @@ Fecha: 27/11/2026. Entorno local Windows, PHP 8.2.35. No se modificó la instala
 
 | Comprobación | Resultado y alcance |
 | --- | --- |
-| PHPUnit 11.5.58 | **68 pruebas, 297 aserciones** correctas tras añadir filtros de proyectos y administración de cuentas. SQLite en memoria, lector MongoDB, HTTP de Overleaf y procesos SSH simulados; BSON usa la extensión oficial real. |
+| PHPUnit 11.5.58 | **72 pruebas, 329 aserciones** correctas tras corregir la confirmación de administración de cuentas. SQLite en memoria, lector MongoDB, HTTP de Overleaf y procesos SSH simulados; BSON usa la extensión oficial real. |
 | Autenticación | Login administrativo, credenciales incorrectas, usuario normal, usuario eliminado, versión desconocida, suspensión, reconfirmación, cuentas de espera, MFA, identidades externas, SSO administrado y roles parciales. |
 | Sesiones y autorización | Rotación de sesión y ausencia de hashes en ella; revocación administrativa en petición siguiente y en petición HTTP real al endpoint Livewire. Sin tabla local de usuarios. |
 | Seguridad HTTP | CSRF activado expresamente para su prueba; límite de intentos, rutas protegidas y ausencia de registro/recuperación pública. Un fallo simulado de conexión retorna 503 sin mostrar URI. |
@@ -58,3 +58,9 @@ La ejecución exige confirmación cifrada, correo del destinatario, contraseña 
 Validación final: **68 pruebas PHP, 297 aserciones**, más **6 pruebas Node** del script con módulos nativos simulados. Incluye filtros, paginación, inyección de tipos, confirmaciones, contraseñas, revocación, modo de solo lectura, cuenta propia, cambio de destinatario/acción, caducidad, limpieza de sesiones locales, configuración SSH y resultados parciales. El script pasa `node --check`; recursos Vite y plantillas Blade compilan correctamente; `docker compose config --quiet` finaliza con código 0. Las pruebas Node se ejecutan con `node --experimental-vm-modules --test tests/native/user-admin.test.mjs` y no requieren una instancia real de Overleaf.
 
 Pendiente: construir la imagen con OpenSSH y validar conexión, clave, permisos del usuario de servicio, versión instalada y efectos reales de eliminación/suspensión/reactivación en el servidor. No se ejecutó SSH contra la instalación, no se modificaron cuentas ni proyectos reales y no se verificó la desconexión de sockets de edición ya abiertos. Los resultados simulados no equivalen a una prueba funcional contra Overleaf.
+
+## Corrección del formulario de administración de cuentas
+
+Se corrigió una directiva Blade `@else` pegada al texto que se mostraba literalmente. Cada acción ahora muestra únicamente su advertencia. El correo de confirmación del destinatario admite diferencias de mayúsculas y espacios exteriores, manteniendo la validación del usuario, acción, administrador, estado y vencimiento de la confirmación cifrada. Se muestra por separado la identidad del administrador para distinguirla del correo del destinatario y orientar el autocompletado del navegador.
+
+Los errores diferencian correo incorrecto, formulario inválido, cuenta/acción/administrador distintos, caducidad y cambio de datos o estado. La causa exacta del rechazo informado en el servidor no pudo determinarse a partir del antiguo mensaje genérico. Las regresiones verifican las tres advertencias, normalización del correo y mensajes específicos, y comprueban que una confirmación inválida nunca ejecuta SSH. Resultado: **72 pruebas PHP, 329 aserciones** y compilación de vistas correctas. No se realizaron operaciones sobre cuentas reales.
