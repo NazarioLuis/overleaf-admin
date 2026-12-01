@@ -20,6 +20,10 @@ En **Proyectos**, escribe al menos dos caracteres del nombre, apellido o correo 
 
 ## Importar invitaciones desde Excel
 
+También puedes pegar un enlace de **Google Sheets** en el formulario de importación. Se descarga una copia Excel temporal y se analiza su primera hoja, independientemente de la pestaña señalada por `gid` en el enlace. Requiere que el documento permita lectura y descarga sin iniciar sesión; no hay conexión OAuth con cuentas de Google. Si la planilla es privada, descárgala como **Microsoft Excel (.xlsx)** e impórtala como archivo. Consulta los [permisos de acceso de Google Drive](https://support.google.com/drive/answer/7166529?hl=es).
+
+La cabecera se reconoce ignorando mayúsculas, tildes, espacios y signos de separación, incluidos guiones y guiones bajos. Son equivalentes **Correo**, **Email**, **E-mail**, **Correo electrónico** y **Dirección de correo electrónico** y sus variantes de formato. Debe existir una sola columna de correo; esta normalización se aplica a la cabecera. Los correos conservan la validación y normalización existentes (espacios exteriores y minúsculas).
+
 Abre **Usuarios → Invitar nuevo usuario → Importar usuarios desde Excel**. Sube un `.xlsx` o `.xls` cuya primera hoja tenga una cabecera **Correo** o **Email**. Las otras columnas se ignoran. Se admiten hasta 5 MB, 1.000 filas de datos y 50 columnas, más la fila de cabecera; los correos vacíos se omiten y las fórmulas no se evalúan.
 
 La vista previa distingue correos nuevos, ya registrados (incluidos secundarios, cuentas de espera y deshabilitadas), duplicados e inválidos. **Mostrar solo nuevos** está activado inicialmente. Revisa las casillas y pulsa **Enviar invitaciones seleccionadas**. Solo se envían las seleccionadas, una a una, con resultado por fila. Antes de cada envío se comprueba otra vez la existencia de la cuenta y se aplica el mismo flujo de invitación individual.

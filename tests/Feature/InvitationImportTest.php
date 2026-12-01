@@ -7,7 +7,9 @@ use App\Overleaf\InvitationSpreadsheet;
 use App\Overleaf\Reader;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
 use Mockery;
@@ -39,6 +41,7 @@ final class InvitationImportTest extends TestCase
         $this->app->instance(Reader::class, $reader);
         $this->actingAs(new OverleafAdmin(self::ACTOR, 'admin@example.test', 'Admin'));
         Process::fake();
+        Http::preventStrayRequests();
     }
 
     protected function tearDown(): void
@@ -93,6 +96,69 @@ final class InvitationImportTest extends TestCase
         $rows = app(InvitationSpreadsheet::class)->read($this->file([['Email'], ['new@example.test']], 'xls'));
         $this->assertSame('pending', $rows[0]['state']);
         $this->post('/usuarios/importar', ['file' => $this->file([['Nombre'], ['Ana']])])->assertSessionHasErrors('file');
+    }
+
+    public function test_email_headers_ignore_accents_case_spaces_hyphens_and_underscores(): void
+    {
+        foreach (['Correo', ' EMAIL ', 'e-mail', 'E_MAIL', 'Correo electrónico', 'Dirección de correo electrónico', 'DIRECCIÓN-DE-CORREO-ELECTRÓNICO', "\xEF\xBB\xBFDirección_de_correo_electrónico", "  dirección   de\ncorreo electrónico  "] as $header) {
+            $this->assertTrue(InvitationSpreadsheet::isEmailHeader($header), $header);
+        }
+        foreach (['Nombre', 'Fecha', 'Confirmar correo', 'ID del usuario'] as $header) {
+            $this->assertFalse(InvitationSpreadsheet::isEmailHeader($header), $header);
+        }
+        $rows = app(InvitationSpreadsheet::class)->read($this->file([['Dirección de correo electrónico'], ['NEW@example.test']]));
+        $this->assertSame('new@example.test', $rows[0]['email']);
+        $this->post('/usuarios/importar', ['file' => $this->file([['Correo', 'E-mail'], ['a@example.test', 'b@example.test']])])->assertSessionHasErrors('file');
+    }
+
+    public function test_google_sheet_download_uses_same_preview_and_never_sends_invitations(): void
+    {
+        $file = $this->file([['Dirección de correo electrónico'], ['new@example.test'], ['existing@example.test']]);
+        $this->existing = [['email' => 'existing@example.test']];
+        $body = file_get_contents($file->getPathname());
+        Http::fake(['https://docs.google.com/*' => Http::response($body, 200)]);
+        $response = $this->post('/usuarios/importar', ['google_url' => 'https://docs.google.com/spreadsheets/d/abcdefghij12345/edit?usp=sharing#gid=123'])->assertRedirect();
+        $rows = $this->get($response->headers->get('Location'))->assertOk()->viewData('rows');
+        $this->assertSame(['pending', 'existing'], array_column($rows, 'state'));
+        Http::assertSent(fn ($request) => $request->url() === 'https://docs.google.com/spreadsheets/d/abcdefghij12345/export?format=xlsx');
+        Process::assertNothingRan();
+    }
+
+    public function test_google_export_follows_only_trusted_download_hosts(): void
+    {
+        $body = file_get_contents($this->file([['E-mail'], ['new@example.test']])->getPathname());
+        Http::fake([
+            'https://docs.google.com/*' => Http::response('', 302, ['Location' => 'https://doc-01-sheets.googleusercontent.com/export/test']),
+            'https://doc-01-sheets.googleusercontent.com/*' => Http::response($body),
+        ]);
+        $this->post('/usuarios/importar', ['google_url' => 'https://docs.google.com/spreadsheets/d/abcdefghij12345/edit'])->assertRedirect()->assertSessionHasNoErrors();
+        Http::assertSentCount(2);
+    }
+
+    public function test_google_rejects_arbitrary_urls_private_sheets_and_unsafe_redirects(): void
+    {
+        $this->withoutMiddleware(ThrottleRequests::class);
+        foreach (['http://127.0.0.1/file', 'https://docs.google.com.evil.test/spreadsheets/d/abcdefghij12345/edit', 'https://user@docs.google.com/spreadsheets/d/abcdefghij12345', 'https://docs.google.com:123/spreadsheets/d/abcdefghij12345', 'https://drive.google.com/file/d/abcdefghij12345/view'] as $url) {
+            $this->post('/usuarios/importar', ['google_url' => $url])->assertSessionHasErrors('google_url');
+        }
+        Http::assertNothingSent();
+        Http::fake(['https://docs.google.com/*' => Http::sequence()->push('', 302, ['Location' => 'http://169.254.169.254/latest/meta-data/'])->push('', 403)]);
+        $this->post('/usuarios/importar', ['google_url' => 'https://docs.google.com/spreadsheets/d/abcdefghij12345/edit'])->assertSessionHasErrors('google_url');
+        Http::assertSentCount(1);
+        $this->post('/usuarios/importar', ['google_url' => 'https://docs.google.com/spreadsheets/d/abcdefghij12345/edit'])->assertSessionHasErrors('google_url');
+        Process::assertNothingRan();
+    }
+
+    public function test_google_enforces_file_limit_and_reports_invalid_content(): void
+    {
+        $url = 'https://docs.google.com/spreadsheets/d/abcdefghij12345/edit';
+        Http::fake(['https://docs.google.com/*' => Http::sequence()->push('oversized', 200, ['Content-Length' => (string) (6 * 1024 * 1024)])->push('<html>Sign in</html>', 200)->push(str_repeat('x', 6 * 1024 * 1024), 200)]);
+        $this->post('/usuarios/importar', ['google_url' => $url])->assertSessionHasErrors('google_url');
+        $this->post('/usuarios/importar', ['google_url' => $url])->assertSessionHasErrors('google_url');
+        $this->post('/usuarios/importar', ['google_url' => $url, 'file' => $this->file([['Email'], ['new@example.test']])])->assertSessionHasErrors();
+        $this->withoutMiddleware(ThrottleRequests::class);
+        $this->post('/usuarios/importar', ['google_url' => $url])->assertSessionHasErrors('google_url');
+        Process::assertNothingRan();
     }
 
     public function test_oversized_rows_and_non_excel_are_rejected(): void

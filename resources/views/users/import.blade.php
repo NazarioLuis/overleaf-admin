@@ -1,8 +1,8 @@
-<x-layout title="Invitar desde Excel">
+<x-layout title="Invitar desde una planilla">
     <a href="{{ route('users.invite') }}">← Volver a invitaciones</a>
-    <div class="page-heading"><div><p class="eyebrow">REGISTRO DE CUENTAS</p><h1>Invitar desde Excel</h1></div></div>
+    <div class="page-heading"><div><p class="eyebrow">REGISTRO DE CUENTAS</p><h1>Invitar desde una planilla</h1></div></div>
     <section class="panel filters">
-        <p>Sube una planilla .xlsx o .xls con una columna <strong>Correo</strong> o <strong>Email</strong> en la primera fila. Solo se lee la primera hoja. Las demás columnas se ignoran.</p>
+        <p>Importa un Excel o un enlace de Google Sheets con una columna <strong>Correo</strong>, <strong>Email</strong> o <strong>Dirección de correo electrónico</strong> en la primera fila. Se ignoran mayúsculas, tildes, espacios, guiones y guiones bajos en la cabecera. Solo se lee la primera hoja; las demás columnas se ignoran.</p>
         <p class="data-note">Máximo 5 MB, 1.000 filas de datos y 50 columnas. No se evalúan fórmulas. Las celdas de correo vacías se omiten. El archivo no se conserva.</p>
         @if($errors->any())<p class="notice error" role="alert">{{ $errors->first() }}</p>@endif
         <form method="POST" action="{{ route('users.import.preview') }}" enctype="multipart/form-data">
@@ -10,6 +10,14 @@
             <label for="invitation-file">Planilla de usuarios</label>
             <input id="invitation-file" type="file" name="file" accept=".xlsx,.xls" required>
             <div class="actions" style="margin-top:22px"><button class="button">Analizar planilla</button></div>
+        </form>
+        <h2 style="margin-top:28px">Desde Google Sheets</h2>
+        <p>La planilla debe permitir lectura y descarga sin iniciar sesión en Google. Si es privada, usa <strong>Archivo → Descargar → Microsoft Excel (.xlsx)</strong> e importa el archivo arriba. El enlace identifica el documento; se importa su primera hoja, aunque el enlace señale otra pestaña.</p>
+        <form method="POST" action="{{ route('users.import.preview') }}">
+            @csrf
+            <label for="google-sheet-url">Enlace de la planilla</label>
+            <input id="google-sheet-url" type="url" name="google_url" value="{{ old('google_url') }}" placeholder="https://docs.google.com/spreadsheets/d/…/edit" maxlength="2048" required>
+            <div class="actions" style="margin-top:22px"><button class="button">Analizar Google Sheets</button></div>
         </form>
     </section>
     @isset($rows)

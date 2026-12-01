@@ -15,6 +15,13 @@ final class InvitationSpreadsheet
 {
     public function __construct(private Reader $db) {}
 
+    public static function isEmailHeader(string $header): bool
+    {
+        $normalized = preg_replace('/[^a-z0-9]/', '', Str::lower(Str::ascii($header)));
+
+        return in_array($normalized, ['correo', 'email', 'correoelectronico', 'direcciondecorreoelectronico', 'direcciondecorreo', 'direcciondeemail', 'direccionemail', 'emailaddress'], true);
+    }
+
     public function read(UploadedFile $file): array
     {
         $book = null;
@@ -57,16 +64,15 @@ final class InvitationSpreadsheet
             $sheet = $book->getSheet(0);
             $column = null;
             for ($c = 1; $c <= $info['totalColumns']; $c++) {
-                $header = Str::lower(Str::ascii(trim((string) $sheet->getCell([$c, 1])->getValue())));
-                if (in_array($header, ['correo', 'email', 'e-mail', 'correo electronico'], true)) {
+                if (self::isEmailHeader((string) $sheet->getCell([$c, 1])->getValue())) {
                     if ($column !== null) {
-                        throw ValidationException::withMessages(['file' => 'Deja una sola columna con cabecera Correo o Email.']);
+                        throw ValidationException::withMessages(['file' => 'Deja una sola columna de correo (Correo, Email o Dirección de correo electrónico).']);
                     }
                     $column = $c;
                 }
             }
             if ($column === null) {
-                throw ValidationException::withMessages(['file' => 'La primera fila debe incluir una columna Correo o Email.']);
+                throw ValidationException::withMessages(['file' => 'La primera fila debe incluir una columna Correo, Email o Dirección de correo electrónico.']);
             }
             $rows = [];
             $seen = [];

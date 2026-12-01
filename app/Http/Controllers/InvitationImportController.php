@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Overleaf\AdministrationFailure;
+use App\Overleaf\GoogleInvitationSpreadsheet;
 use App\Overleaf\InvitationSpreadsheet;
 use App\Overleaf\UserAdministration;
 use App\Services\Audit;
@@ -22,11 +23,14 @@ final class InvitationImportController extends Controller
         return view('users.import');
     }
 
-    public function preview(Request $request, UserAdministration $administration, InvitationSpreadsheet $sheet)
+    public function preview(Request $request, UserAdministration $administration, InvitationSpreadsheet $sheet, GoogleInvitationSpreadsheet $google)
     {
         abort_unless($administration->enabled(), 403);
-        $request->validate(['file' => 'required|file|max:5120|extensions:xlsx,xls']);
-        $rows = $sheet->read($request->file('file'));
+        $input = $request->validate([
+            'file' => 'required_without:google_url|prohibits:google_url|file|max:5120|extensions:xlsx,xls',
+            'google_url' => 'nullable|required_without:file|prohibits:file|string|max:2048',
+        ]);
+        $rows = $request->hasFile('file') ? $sheet->read($request->file('file')) : $google->read($input['google_url']);
         $batch = (string) Str::uuid();
         Cache::put('invitation-import:'.$batch, ['actor' => Auth::id(), 'rows' => $rows], self::TTL);
         Audit::record('user_invite_import_preview', $batch);
