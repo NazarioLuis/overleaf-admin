@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ActivationController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\InvitationImportController;
@@ -17,6 +18,9 @@ Route::middleware('overleaf.admin')->group(function () {
     Route::get('/', [ManagerController::class, 'dashboard'])->name('dashboard');
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
     Route::get('/usuarios', [ManagerController::class, 'users'])->name('users');
+    Route::get('/usuarios/activaciones', [ActivationController::class, 'index'])->name('users.activations');
+    Route::get('/usuarios/{id}/reenviar-activacion', [ActivationController::class, 'confirm'])->where('id', '[a-fA-F0-9]{24}')->name('users.activation.confirm');
+    Route::post('/usuarios/{id}/reenviar-activacion', [ActivationController::class, 'resend'])->where('id', '[a-fA-F0-9]{24}')->middleware('throttle:user-invitations')->name('users.activation.resend');
     Route::get('/usuarios/invitar', [UserInvitationController::class, 'create'])->name('users.invite');
     Route::post('/usuarios/invitar', [UserInvitationController::class, 'store'])->middleware('throttle:user-invitations')->name('users.invite.store');
     Route::get('/usuarios/importar', [InvitationImportController::class, 'create'])->name('users.import');

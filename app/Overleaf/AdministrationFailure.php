@@ -9,6 +9,7 @@ final class AdministrationFailure extends RuntimeException
     public function __construct(public readonly string $reason, public readonly bool $uncertain = false)
     {
         $message = match ($reason) {
+            'activation_mail_failed' => 'Se generó un enlace nuevo, pero Overleaf no confirmó el envío. Revisa el correo saliente antes de reenviar. La cuenta y su contraseña se conservaron.',
             'email_registered' => 'Ya existe una cuenta con ese correo. Revisa el usuario; para reenviar su activación utiliza el registro nativo de Overleaf.',
             'mail_not_configured' => 'Configura el correo saliente y la URL pública en Overleaf antes de invitar usuarios.',
             'invitation_mail_failed' => 'La cuenta se creó, pero Overleaf no confirmó el envío del correo. Revisa SMTP y reenvía la activación desde el registro nativo de Overleaf.',

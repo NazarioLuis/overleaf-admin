@@ -44,6 +44,15 @@ final class UserAdministration
         $this->run(['action' => 'invite', 'actorId' => $actorId, 'targetId' => bin2hex(random_bytes(12)), 'email' => $email], 'overleaf-user-invite.mjs');
     }
 
+    public function resendActivation(string $actorId, string $targetId, string $email, int $days): void
+    {
+        if (! $this->enabled() || ! preg_match('/^[a-f0-9]{24}$/D', $actorId) || ! preg_match('/^[a-f0-9]{24}$/D', $targetId)
+            || ! filter_var($email, FILTER_VALIDATE_EMAIL) || ! in_array($days, [7, 14, 30], true)) {
+            throw new AdministrationFailure('operation_not_allowed');
+        }
+        $this->run(['action' => 'resend'] + compact('actorId', 'targetId', 'email', 'days'), 'overleaf-activation-resend.mjs');
+    }
+
     private function run(array $data, string $scriptFile = 'overleaf-user-admin.mjs'): void
     {
         $settings = config('overleaf.user_admin');
@@ -80,7 +89,7 @@ final class UserAdministration
             }
         }
         if (! $response->successful() || ! $success) {
-            $nativeCodes = ['native_incompatible', 'permission_denied', 'user_changed', 'project_changed', 'last_administrator', 'operation_not_allowed', 'email_registered', 'mail_not_configured', 'invitation_mail_failed'];
+            $nativeCodes = ['native_incompatible', 'permission_denied', 'user_changed', 'project_changed', 'last_administrator', 'operation_not_allowed', 'email_registered', 'mail_not_configured', 'invitation_mail_failed', 'activation_mail_failed'];
             if (is_array($result) && ($result['ok'] ?? null) === false) {
                 $reason = in_array($result['code'] ?? null, $nativeCodes, true) ? $result['code'] : 'unconfirmed';
                 throw new AdministrationFailure($reason, $data['action'] !== 'check' && ($result['uncertain'] ?? true) !== false);

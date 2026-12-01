@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 const source = await readFile(new URL('../../scripts/overleaf-user-admin.mjs', import.meta.url), 'utf8');
 const checkSource = await readFile(new URL('../../scripts/overleaf-admin-check.mjs', import.meta.url), 'utf8');
 const inviteSource = await readFile(new URL('../../scripts/overleaf-user-invite.mjs', import.meta.url), 'utf8');
+const resendSource = await readFile(new URL('../../scripts/overleaf-activation-resend.mjs', import.meta.url), 'utf8');
 const actorId = '507f1f77bcf86cd799439011';
 const targetId = '507f1f77bcf86cd799439022';
 
@@ -30,17 +31,18 @@ async function run(action, options = {}) {
     const logs = [];
     const registration = {promises: {registerNewUser: async details => {events.push('create'); assert.equal(details.password.length, 64); return target;}}};
     const getter = {promises: {getUserByAnyEmail: async () => options.existing ? target : null}};
-    const tokens = {promises: {getNewToken: async (type, data, settings) => {events.push('token'); assert.equal(type, 'password'); assert.equal(settings.expiresIn, 604800); return 'PRIVATE-TOKEN';}}};
+    const tokens = {promises: {getNewToken: async (type, data, settings) => {events.push('token'); assert.equal(type, 'password'); assert.equal(settings.expiresIn, action === 'resend' ? (options.payload?.days || 7) * 86400 : 604800); return 'PRIVATE-TOKEN';}}};
+    const permissions = {promises: {assertUserPermissions: async (user, actions) => {events.push('permission'); assert.equal(user._id, targetId); assert.equal(actions[0], 'change-password'); if (options.denyPermission) throw new Error('denied');}}};
     const mail = {promises: {sendEmail: async (type, args) => {events.push('mail'); assert.equal(type, 'registered'); assert.equal(args.to, target.email); assert.match(args.setNewPasswordUrl, /^https:\/\/latex.example.test\/user\/activate\?/); if (options.failMail) throw new Error('SMTP private detail');}}};
     const settings = {siteUrl: 'https://latex.example.test', email: options.noMail ? {} : {parameters: {host: 'smtp.example.test'}, fromAddress: 'noreply@example.test'}};
     const crypto = {randomBytes: () => ({toString: () => 'a'.repeat(64)}), randomUUID: () => 'uuid'};
     const context = createContext({encodeURIComponent, console: { log: value => logs.push(value) }, process: { exit: code => events.push('exit:'+code) } });
-    const payload = { action, actorId, targetId, email: target.email, ip: '127.0.0.1', ownerId: '507f1f77bcf86cd799439033', name: 'Proyecto', ...options.payload };
-    const module = new SourceTextModule('const payload = '+JSON.stringify(payload)+';\n'+(action === 'invite' ? inviteSource : action === 'check' ? checkSource : source), {
+    const payload = { action, actorId, targetId, days: 7, email: target.email, ip: '127.0.0.1', ownerId: '507f1f77bcf86cd799439033', name: 'Proyecto', ...options.payload };
+    const module = new SourceTextModule('const payload = '+JSON.stringify(payload)+';\n'+(action === 'resend' ? resendSource : action === 'invite' ? inviteSource : action === 'check' ? checkSource : source), {
         context,
         importModuleDynamically: async path => {
             const inviteModules = {'@overleaf/settings': settings, 'node:crypto': crypto};
-            const inviteDefault = inviteModules[path] || (path.includes('UserRegistrationHandler') ? registration : path.includes('UserGetter') ? getter : path.includes('OneTimeTokenHandler') ? tokens : path.includes('EmailHandler') ? mail : null);
+            const inviteDefault = inviteModules[path] || (path.includes('PermissionsManager') ? permissions : path.includes('UserRegistrationHandler') ? registration : path.includes('UserGetter') ? getter : path.includes('OneTimeTokenHandler') ? tokens : path.includes('EmailHandler') ? mail : null);
             const values = inviteDefault ? {default: inviteDefault} : path.endsWith('/User.mjs') ? { User }
                 : path.endsWith('/Project.mjs') ? { Project }
                 : path.endsWith('/DeletedProjectReasons.mjs') ? { DeletedProjectReasons: { USER: 'user' } }
@@ -55,6 +57,40 @@ async function run(action, options = {}) {
     await module.evaluate();
     return { events, target, result: JSON.parse(logs.at(-1).replace('OVERLEAF_MANAGER_RESULT:', '')) };
 }
+
+test('activation resend generates a new token for 7, 14 or 30 days without changing the account', async () => {
+    for (const days of [7, 14, 30]) {
+        const value = await run('resend', {payload: {days}});
+        assert.deepEqual(value.events, ['permission', 'token', 'mail', 'exit:0']);
+        assert.equal(value.result.ok, true);
+        assert.equal(JSON.stringify(value.result).includes('PRIVATE-TOKEN'), false);
+    }
+});
+
+test('activation resend rejects revoked actors, restricted accounts and changed email', async () => {
+    for (const options of [{actor:{isAdmin:false}}, {target:{suspended:true}}, {target:{twoFactorAuthentication:{enabled:true}}}, {payload:{email:'changed@example.test'}}, {payload:{days:999}}]) {
+        const value = await run('resend', options);
+        assert.deepEqual(value.events, ['exit:1']);
+        assert.equal(value.result.uncertain, false);
+    }
+});
+
+test('activation resend checks native permissions and mail settings before creating token', async () => {
+    for (const options of [{denyPermission:true}, {noMail:true}]) {
+        const value = await run('resend', options);
+        assert.equal(value.events.includes('token'), false);
+        assert.equal(value.result.ok, false);
+        assert.equal(value.result.uncertain, false);
+    }
+});
+
+test('activation mail failure reports a partial result without exposing SMTP details', async () => {
+    const value = await run('resend', {failMail:true});
+    assert.equal(value.result.code, 'activation_mail_failed');
+    assert.equal(value.result.uncertain, true);
+    assert.equal(JSON.stringify(value.result).includes('SMTP private detail'), false);
+    assert.equal(value.events.includes('create'), false);
+});
 
 test('invitation creates account and sends native activation without exposing token', async () => {
     const value = await run('invite');

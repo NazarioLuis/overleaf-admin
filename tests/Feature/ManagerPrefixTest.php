@@ -106,4 +106,16 @@ final class ManagerPrefixTest extends TestCase
         Auth::forgetGuards();
         $this->get('http://manager.internal/usuarios/importar')->assertOk()->assertSee('action="https://latex.facitec.edu.py/manager/usuarios/importar/programacion"', false);
     }
+
+    public function test_activation_list_and_resend_form_use_manager_prefix(): void
+    {
+        config(['overleaf.read_only' => false, 'overleaf.user_admin.enabled' => true]);
+        $this->post('http://manager.internal/login', ['email' => 'admin@example.test', 'password' => 'Example-secure-42'])->assertRedirect();
+        Auth::forgetGuards();
+        $reader = app(Reader::class);
+        $reader->shouldReceive('aggregate')->with('users', Mockery::any())->andReturn([]);
+        $this->get('http://manager.internal/usuarios/activaciones')->assertOk()->assertSee('action="https://latex.facitec.edu.py/manager/usuarios/activaciones"', false);
+        Auth::forgetGuards();
+        $this->get('http://manager.internal/usuarios/'.$this->admin['_id'].'/reenviar-activacion')->assertOk()->assertSee('action="https://latex.facitec.edu.py/manager/usuarios/'.$this->admin['_id'].'/reenviar-activacion"', false);
+    }
 }

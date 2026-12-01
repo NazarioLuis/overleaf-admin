@@ -54,6 +54,14 @@ docker compose logs --tail=50 overleaf-manager-scheduler
 
 El comando `php artisan manager:sync-invitations` ejecuta una pasada de verificación y envío de las programaciones habilitadas. Conserva `CACHE_STORE=database` para compartir los bloqueos entre procesos. No se necesita configurar cron en el host.
 
+## Revisar y reenviar enlaces de activación
+
+En **Usuarios → Activación de cuentas y reenvío de enlaces** se consulta el último enlace de contraseña/activación de cada cuenta. El filtro permite separar **sin uso registrado** (vigentes, caducados o bloqueados por consultas), **usados o invalidados** y **sin información**. Se muestran fecha de creación, vencimiento, consultas y acceso a la cuenta por separado. Se puede buscar por nombre/correo y paginar los resultados.
+
+Overleaf utiliza el mismo tipo de token para activación y recuperación de contraseña. Su campo `usedAt` también puede reflejar una invalidación; no acredita por sí solo que el usuario completó la activación. La ausencia de datos puede deberse a la retención del servidor y no se interpreta como caducidad. El límite de consultas mostrado corresponde al flujo público revisado (4). Esta consulta es de solo lectura y no incrementa el contador del enlace ni expone el token.
+
+**Reenviar enlace** pide únicamente confirmar el correo del destinatario y permite una vigencia de **7, 14 o 30 días**. Reutiliza SSH para generar y enviar un token nativo a la cuenta existente, sin recrearla ni cambiar su contraseña al enviarlo. No invalida los enlaces anteriores. Los controles nativos de permisos se comprueban nuevamente en Overleaf; las cuentas suspendidas, de espera o con autenticación externa/restringida no se admiten para el reenvío. Se registra el resultado en auditoría, se informa de fallos SMTP y se exige esperar cinco minutos antes de otro reenvío a la misma cuenta. Ampliar el plazo no modifica el límite de consultas de Overleaf.
+
 ## Requisitos
 
 - Docker Engine y Docker Compose v2 en el servidor de despliegue.
