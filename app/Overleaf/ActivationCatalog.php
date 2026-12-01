@@ -12,6 +12,14 @@ final class ActivationCatalog
 
     public function __construct(private Reader $db) {}
 
+    public static function activated(array $user): bool
+    {
+        $count = $user['loginCount'] ?? null;
+
+        return ((is_int($count) || is_float($count)) && $count > 0)
+            || ($user['lastLoggedIn'] ?? null) instanceof UTCDateTime;
+    }
+
     public function users(array $filters): LengthAwarePaginator
     {
         $match = [];
@@ -22,7 +30,12 @@ final class ActivationCatalog
         $pipeline = [
             // An empty PHP array encodes as a BSON array; $match requires a document.
             ['$match' => (object) $match],
-            ['$project' => ['email' => 1, 'first_name' => 1, 'last_name' => 1, 'lastLoggedIn' => 1, 'loginCount' => 1, 'suspended' => 1, 'holdingAccount' => 1]],
+            ['$project' => ['email' => 1, 'first_name' => 1, 'last_name' => 1, 'lastLoggedIn' => 1, 'loginCount' => 1, 'suspended' => 1, 'holdingAccount' => 1,
+                '_account_activated' => ['$or' => [
+                    ['$gt' => [['$cond' => [['$isNumber' => '$loginCount'], '$loginCount', 0]], 0]],
+                    ['$eq' => [['$type' => '$lastLoggedIn'], 'date']],
+                ]],
+            ]],
             ['$lookup' => ['from' => 'tokens', 'let' => ['userId' => ['$toString' => '$_id'], 'email' => '$email'], 'pipeline' => [
                 ['$match' => ['use' => 'password', '$expr' => ['$and' => [['$eq' => ['$data.user_id', '$$userId']], ['$eq' => ['$data.email', '$$email']]]]]],
                 ['$sort' => ['createdAt' => -1, '_id' => -1]], ['$limit' => 1],
@@ -37,6 +50,9 @@ final class ActivationCatalog
                 ['case' => ['$gte' => [['$ifNull' => ['$_activation.peekCount', 0]], 4]], 'then' => 'blocked'],
             ], 'default' => 'pending']]]],
         ];
+        if (($filters['account'] ?? '') !== '') {
+            $pipeline[] = ['$match' => ['_account_activated' => $filters['account'] === 'activated']];
+        }
         $state = $filters['activation'] ?? '';
         if ($state !== '') {
             $pipeline[] = ['$match' => ['_activation_state' => $state === 'unused' ? ['$in' => ['pending', 'expired', 'blocked']] : $state]];
@@ -48,6 +64,8 @@ final class ActivationCatalog
         ]];
         $result = $this->db->aggregate('users', $pipeline)[0] ?? [];
 
-        return (new LengthAwarePaginator($result['items'] ?? [], $result['total'][0]['count'] ?? 0, 25, $page, ['path' => request()->url()]))->appends($filters);
+        $items = array_map(fn ($user) => array_replace($user, ['_account_activated' => self::activated($user)]), $result['items'] ?? []);
+
+        return (new LengthAwarePaginator($items, $result['total'][0]['count'] ?? 0, 25, $page, ['path' => request()->url()]))->appends($filters);
     }
 }

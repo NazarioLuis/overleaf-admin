@@ -16,7 +16,7 @@ final class ActivationController extends Controller
 {
     public function index(Request $request, ActivationCatalog $catalog)
     {
-        $filters = $request->validate(['search' => 'nullable|string|max:120', 'activation' => 'nullable|in:unused,pending,expired,blocked,consumed,unknown', 'page' => 'nullable|integer|min:1|max:1000000']);
+        $filters = $request->validate(['search' => 'nullable|string|max:120', 'activation' => 'nullable|in:unused,pending,expired,blocked,consumed,unknown', 'account' => 'nullable|in:activated,unconfirmed', 'page' => 'nullable|integer|min:1|max:1000000']);
 
         return view('users.activations', ['users' => $catalog->users($filters), 'filters' => $filters]);
     }

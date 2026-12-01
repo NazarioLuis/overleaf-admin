@@ -56,6 +56,8 @@ El comando `php artisan manager:sync-invitations` ejecuta una pasada de verifica
 
 ## Revisar y reenviar enlaces de activación
 
+La columna **Estado de activación** muestra **Activado** cuando `loginCount` es numérico y mayor que cero o `lastLoggedIn` contiene una fecha. Esa evidencia pertenece a la cuenta: un enlace nuevo, caducado o sin usar no la devuelve a pendiente. Sin esa evidencia se indica **Sin activación confirmada**, que no demuestra por sí solo que nunca se haya activado. El filtro **Estado de activación** permite separar ambos grupos y combinarlo con los filtros del último enlace. Una cuenta suspendida puede haber sido activada anteriormente; la suspensión se muestra por separado.
+
 En **Usuarios → Activación de cuentas y reenvío de enlaces** se consulta el último enlace de contraseña/activación de cada cuenta. El filtro permite separar **sin uso registrado** (vigentes, caducados o bloqueados por consultas), **usados o invalidados** y **sin información**. Se muestran fecha de creación, vencimiento, consultas y acceso a la cuenta por separado. Se puede buscar por nombre/correo y paginar los resultados.
 
 Overleaf utiliza el mismo tipo de token para activación y recuperación de contraseña. Su campo `usedAt` también puede reflejar una invalidación; no acredita por sí solo que el usuario completó la activación. La ausencia de datos puede deberse a la retención del servidor y no se interpreta como caducidad. El límite de consultas mostrado corresponde al flujo público revisado (4). Esta consulta es de solo lectura y no incrementa el contador del enlace ni expone el token.

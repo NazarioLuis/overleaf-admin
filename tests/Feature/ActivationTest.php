@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Auth\OverleafAdmin;
+use App\Overleaf\ActivationCatalog;
 use App\Overleaf\Reader;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -82,6 +83,40 @@ final class ActivationTest extends TestCase
             return true;
         }))->andReturn([]);
         $this->get('/usuarios/activaciones')->assertOk()->assertSee('Sin usuarios coincidentes');
+    }
+
+    public function test_activation_evidence_is_independent_of_any_new_link(): void
+    {
+        foreach (['pending', 'expired', 'blocked', 'consumed', 'unknown'] as $state) {
+            $this->assertTrue(ActivationCatalog::activated(['loginCount' => 1, '_activation_state' => $state]));
+            $this->assertTrue(ActivationCatalog::activated(['lastLoggedIn' => new UTCDateTime, '_activation_state' => $state]));
+        }
+        $this->assertFalse(ActivationCatalog::activated(['loginCount' => 0, '_activation_state' => 'consumed']));
+        $this->assertFalse(ActivationCatalog::activated([]));
+        $this->assertFalse(ActivationCatalog::activated(['loginCount' => 'unknown', 'lastLoggedIn' => null]));
+    }
+
+    public function test_previously_activated_account_with_new_unused_token_still_displays_activated(): void
+    {
+        app(Reader::class)->shouldReceive('aggregate')->andReturn([['items' => [
+            ['_id' => new ObjectId, 'email' => 'activated@example.test', 'loginCount' => 3, '_activation_state' => 'pending', '_activation' => ['createdAt' => new UTCDateTime, 'expiresAt' => new UTCDateTime(now()->addDays(7))]],
+        ], 'total' => [['count' => 1]]]]);
+        $this->get('/usuarios/activaciones')->assertOk()->assertSee('>Activado</span>', false)->assertSee('Sin uso registrado')->assertViewHas('users', fn ($users) => $users[0]['_account_activated'] === true);
+    }
+
+    public function test_account_filter_applies_before_pagination_and_preserves_link_filter(): void
+    {
+        app(Reader::class)->shouldReceive('aggregate')->once()->with('users', Mockery::on(function ($pipeline) {
+            $this->assertSame(['_account_activated' => true], $pipeline[5]['$match']);
+            $this->assertSame('pending', $pipeline[6]['$match']['_activation_state']);
+            $this->assertArrayHasKey('_account_activated', $pipeline[1]['$project']);
+            $bson = json_decode(Document::fromPHP(['pipeline' => $pipeline])->toCanonicalExtendedJSON());
+            $this->assertInstanceOf(\stdClass::class, $bson->pipeline[0]->{'$match'});
+
+            return true;
+        }))->andReturn([['items' => [], 'total' => [['count' => 60]]]]);
+        $this->get('/usuarios/activaciones?account=activated&activation=pending')->assertOk()->assertSee('account=activated', false)->assertSee('activation=pending', false);
+        $this->getJson('/usuarios/activaciones?account[$ne]=x')->assertUnprocessable();
     }
 
     public function test_resend_confirms_only_email_and_supports_thirty_day_link(): void
