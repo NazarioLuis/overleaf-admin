@@ -20,6 +20,8 @@ Route::middleware('overleaf.admin')->group(function () {
     Route::get('/usuarios/invitar', [UserInvitationController::class, 'create'])->name('users.invite');
     Route::post('/usuarios/invitar', [UserInvitationController::class, 'store'])->middleware('throttle:user-invitations')->name('users.invite.store');
     Route::get('/usuarios/importar', [InvitationImportController::class, 'create'])->name('users.import');
+    Route::post('/usuarios/importar/programacion', [InvitationImportController::class, 'configure'])->middleware('throttle:exports')->name('users.import.configure');
+    Route::get('/usuarios/importar/resultados', [InvitationImportController::class, 'scheduled'])->name('users.import.scheduled');
     Route::post('/usuarios/importar', [InvitationImportController::class, 'preview'])->middleware('throttle:exports')->name('users.import.preview');
     Route::get('/usuarios/importar/{batch}', [InvitationImportController::class, 'show'])->whereUuid('batch')->name('users.import.show');
     Route::post('/usuarios/importar/{batch}/{index}', [InvitationImportController::class, 'send'])->whereUuid('batch')->whereNumber('index')->middleware('throttle:import-invitations')->name('users.import.send');

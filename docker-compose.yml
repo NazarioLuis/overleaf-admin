@@ -2,6 +2,7 @@ name: overleaf-manager
 
 services:
   overleaf-manager:
+    image: overleaf-manager:local
     build:
       context: .
       dockerfile: Dockerfile
@@ -15,6 +16,27 @@ services:
       - manager_storage:/var/www/html/storage
     networks:
       - overleaf_network
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+
+  overleaf-manager-scheduler:
+    image: overleaf-manager:local
+    container_name: overleaf-manager-scheduler
+    restart: unless-stopped
+    entrypoint: ["php", "artisan", "schedule:work", "--no-interaction"]
+    user: "www-data"
+    env_file:
+      - .env
+    volumes:
+      - manager_storage:/var/www/html/storage
+    networks:
+      - overleaf_network
+    depends_on:
+      overleaf-manager:
+        condition: service_healthy
+    healthcheck:
+      disable: true
     security_opt:
       - no-new-privileges:true
     stop_grace_period: 30s

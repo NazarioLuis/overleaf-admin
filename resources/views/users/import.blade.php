@@ -1,7 +1,11 @@
 <x-layout title="Invitar desde una planilla">
+    @php
+        $source = $source ?? null;
+    @endphp
     <a href="{{ route('users.invite') }}">← Volver a invitaciones</a>
     <div class="page-heading"><div><p class="eyebrow">REGISTRO DE CUENTAS</p><h1>Invitar desde una planilla</h1></div></div>
     <section class="panel filters">
+        @if(session('status'))<p class="notice" role="status">{{ session('status') }}</p>@endif
         <p>Importa un Excel o un enlace de Google Sheets con una columna <strong>Correo</strong>, <strong>Email</strong> o <strong>Dirección de correo electrónico</strong> en la primera fila. Se ignoran mayúsculas, tildes, espacios, guiones y guiones bajos en la cabecera. Solo se lee la primera hoja; las demás columnas se ignoran.</p>
         <p class="data-note">Máximo 5 MB, 1.000 filas de datos y 50 columnas. No se evalúan fórmulas. Las celdas de correo vacías se omiten. El archivo no se conserva.</p>
         @if($errors->any())<p class="notice error" role="alert">{{ $errors->first() }}</p>@endif
@@ -16,9 +20,36 @@
         <form method="POST" action="{{ route('users.import.preview') }}">
             @csrf
             <label for="google-sheet-url">Enlace de la planilla</label>
-            <input id="google-sheet-url" type="url" name="google_url" value="{{ old('google_url') }}" placeholder="https://docs.google.com/spreadsheets/d/…/edit" maxlength="2048" required>
+            <input id="google-sheet-url" type="url" name="google_url" value="{{ old('google_url', $source?->url) }}" placeholder="https://docs.google.com/spreadsheets/d/…/edit" maxlength="2048" required>
             <div class="actions" style="margin-top:22px"><button class="button">Analizar Google Sheets</button></div>
         </form>
+    </section>
+    <section class="panel filters schedule-settings">
+        <h2>Verificación automática</h2>
+        <p>El último enlace analizado se guarda para tu cuenta. Programa la revisión para detectar correos nuevos y enviarles la invitación sin mantener el navegador abierto.</p>
+        <p class="data-note">Se enviarán hasta cinco invitaciones por ejecución del programador. Un fallo de envío detiene la programación; los intentos sin confirmar no se reintentan automáticamente. Cambiar el enlace al analizar otra planilla desactiva su programación hasta que vuelvas a guardarla.</p>
+        <form method="POST" action="{{ route('users.import.configure') }}">
+            @csrf
+            <label for="scheduled-google-url">Enlace guardado para revisar</label>
+            <input id="scheduled-google-url" type="url" name="google_url" value="{{ old('google_url', $source?->url) }}" placeholder="https://docs.google.com/spreadsheets/d/…/edit" maxlength="2048" required>
+            <label for="schedule-frequency" style="margin-top:16px">Frecuencia</label>
+            <select id="schedule-frequency" name="interval_minutes">
+                @foreach([1440 => 'Una vez al día (cada 24 horas)', 60 => 'Cada hora', 15 => 'Cada 15 minutos'] as $minutes => $label)
+                    <option value="{{ $minutes }}" @selected((int) old('interval_minutes', $source?->interval_minutes ?? 1440) === $minutes)>{{ $label }}</option>
+                @endforeach
+            </select>
+            <div class="actions import-actions">
+                <label><input type="checkbox" name="enabled" value="1" @checked($source?->enabled)> Activar verificación automática</label>
+                <label><input type="checkbox" name="auto_invite" value="1" @checked($source?->auto_invite ?? true)> Invitar automáticamente a los correos nuevos</label>
+            </div>
+            <button class="button">Guardar enlace y programación</button>
+        </form>
+        @if($source)
+            <p><strong>Estado:</strong> {{ $source->enabled ? 'Activa' : 'Desactivada' }} · {{ $source->auto_invite ? 'Con invitaciones automáticas' : 'Solo verificación' }}</p>
+            <p>Última verificación correcta: {{ $source->last_checked_at?->setTimezone(config('app.timezone'))->format('d/m/Y H:i') ?? 'Pendiente' }}.<br>Próxima revisión: {{ $source->enabled ? ($source->next_check_at?->setTimezone(config('app.timezone'))->format('d/m/Y H:i') ?? 'Próxima ejecución del programador') : 'Sin programar' }}. Zona horaria: {{ config('app.timezone') }}.</p>
+            @if($source->last_error)<p class="notice error" role="alert">{{ $source->last_error }}</p>@endif
+            <a class="button secondary" href="{{ route('users.import.scheduled') }}">Ver últimos resultados automáticos</a>
+        @endif
     </section>
     @isset($rows)
         @php

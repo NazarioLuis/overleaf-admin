@@ -10,7 +10,7 @@ final class GoogleInvitationSpreadsheet
 {
     public function __construct(private InvitationSpreadsheet $sheet) {}
 
-    public function read(string $link): array
+    public static function exportUrl(string $link): string
     {
         $parts = parse_url(trim($link));
         if (! is_array($parts) || ($parts['scheme'] ?? '') !== 'https' || ($parts['host'] ?? '') !== 'docs.google.com'
@@ -18,8 +18,14 @@ final class GoogleInvitationSpreadsheet
             || ! preg_match('~^/spreadsheets/(?:u/\d+/)?d/([a-zA-Z0-9_-]{10,200})(?:/|$)~D', $parts['path'] ?? '', $matches)) {
             throw ValidationException::withMessages(['google_url' => 'Pega el enlace HTTPS de una planilla de Google Sheets: https://docs.google.com/spreadsheets/d/…']);
         }
+
+        return 'https://docs.google.com/spreadsheets/d/'.$matches[1].'/export?format=xlsx';
+    }
+
+    public function read(string $link): array
+    {
         // Build the export URL from the ID only; never fetch an arbitrary user-supplied URL.
-        $url = 'https://docs.google.com/spreadsheets/d/'.$matches[1].'/export?format=xlsx';
+        $url = self::exportUrl($link);
         $file = tempnam(sys_get_temp_dir(), 'manager-google-');
         if ($file === false) {
             throw ValidationException::withMessages(['google_url' => 'No se pudo preparar la descarga temporal.']);

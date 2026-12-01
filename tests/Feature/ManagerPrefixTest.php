@@ -103,5 +103,7 @@ final class ManagerPrefixTest extends TestCase
         $this->get('http://manager.internal/usuarios/invitar')->assertOk()->assertSee('action="https://latex.facitec.edu.py/manager/usuarios/invitar"', false)->assertDontSee('type="password"', false);
         Auth::forgetGuards();
         $this->get('http://manager.internal/usuarios/importar')->assertOk()->assertSee('action="https://latex.facitec.edu.py/manager/usuarios/importar"', false);
+        Auth::forgetGuards();
+        $this->get('http://manager.internal/usuarios/importar')->assertOk()->assertSee('action="https://latex.facitec.edu.py/manager/usuarios/importar/programacion"', false);
     }
 }

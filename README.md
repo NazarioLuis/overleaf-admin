@@ -4,7 +4,7 @@ Overleaf Manager es un panel web para administrar una instalación existente de 
 
 Se accede con el correo y la contraseña de un administrador existente de Overleaf. La integración actual contempla autenticación local simple, sin MFA ni autenticación externa. El Manager mantiene una sesión independiente y comprueba los permisos administrativos en cada solicitud.
 
-La aplicación está desarrollada con Laravel y Livewire y se ejecuta en un único contenedor PHP/Apache. Consulta el MongoDB existente de Overleaf y utiliza SQLite para sus sesiones, caché y auditoría. La eliminación de proyectos y las operaciones de cuentas utilizan una conexión SSH para ejecutar los módulos nativos dentro de Overleaf; el Manager no escribe directamente en MongoDB. Los recursos frontend se compilan al construir la imagen y no requieren un servidor Node en producción.
+La aplicación está desarrollada con Laravel y Livewire. El servicio web utiliza PHP/Apache y un segundo servicio de la misma imagen ejecuta las tareas programadas. Consulta el MongoDB existente de Overleaf y utiliza SQLite para sesiones, caché, auditoría y programación. La eliminación de proyectos y las operaciones de cuentas utilizan una conexión SSH para ejecutar los módulos nativos dentro de Overleaf; el Manager no escribe directamente en MongoDB. Los recursos frontend se compilan al construir la imagen y no requieren un servidor Node en producción.
 
 ## Invitar a crear una cuenta desde el Manager
 
@@ -29,6 +29,30 @@ Abre **Usuarios → Invitar nuevo usuario → Importar usuarios desde Excel**. S
 La vista previa distingue correos nuevos, ya registrados (incluidos secundarios, cuentas de espera y deshabilitadas), duplicados e inválidos. **Mostrar solo nuevos** está activado inicialmente. Revisa las casillas y pulsa **Enviar invitaciones seleccionadas**. Solo se envían las seleccionadas, una a una, con resultado por fila. Antes de cada envío se comprueba otra vez la existencia de la cuenta y se aplica el mismo flujo de invitación individual.
 
 Mantén la página abierta mientras se envían. Puedes detener el lote después de la invitación en curso. Un fallo detiene el proceso; las filas ya intentadas no se reenvían automáticamente. Si se pierde la conexión, usa **Actualizar resultados guardados** y verifica la cuenta antes de reintentar. Los resultados y correos se conservan temporalmente en la caché privada del Manager durante dos horas sin actividad, asociados al administrador; la planilla original no se almacena. No requiere un proceso de colas adicional y funciona bajo `/manager`.
+
+## Guardar el enlace y programar invitaciones
+
+Después de analizar correctamente un enlace de Google Sheets, queda guardado para el administrador que lo cargó y se completa automáticamente al volver. Se conserva en SQLite, cifrado con `APP_KEY`, junto con los últimos resultados automáticos. Cambiar el enlace al analizar otra planilla desactiva la programación de esa cuenta hasta configurarla nuevamente.
+
+En **Importar desde Excel o Google Sheets → Verificación automática**:
+
+1. Confirma el enlace guardado.
+2. Selecciona **Una vez al día (cada 24 horas)**, o una de las otras frecuencias disponibles.
+3. Marca **Activar verificación automática** e **Invitar automáticamente a los correos nuevos**.
+4. Pulsa **Guardar enlace y programación**.
+
+La primera revisión se ejecuta en el siguiente ciclo del programador y las siguientes según la frecuencia elegida. Si se desmarca la invitación automática, solo se detectan los correos nuevos. La página muestra estado, fecha de la última revisión correcta, próxima revisión y enlace a los resultados; las fechas se presentan en `APP_TIMEZONE`. No necesitas dejar el navegador abierto.
+
+El servicio `overleaf-manager-scheduler` de Compose ejecuta el programador cada minuto y comparte el volumen SQLite con el servicio web. Se verifican las planillas que correspondan y se envían hasta cinco invitaciones pendientes por ejecución; las restantes se continúan en las siguientes. Se revalidan los permisos del administrador y la existencia del correo antes de cada envío. Si se revocan permisos, se deshabilita la integración o hay un envío fallido/sin confirmar, la programación se detiene. Corrige la causa y revisa los resultados antes de activarla otra vez. Los intentos registrados no se reenvían automáticamente, incluso después de reiniciar los contenedores.
+
+Actualiza ambos servicios con `docker compose up -d --build --force-recreate`; las migraciones SQLite nuevas se ejecutan al arrancar el servicio web. Para comprobar el programador:
+
+```sh
+docker compose ps
+docker compose logs --tail=50 overleaf-manager-scheduler
+```
+
+El comando `php artisan manager:sync-invitations` ejecuta una pasada de verificación y envío de las programaciones habilitadas. Conserva `CACHE_STORE=database` para compartir los bloqueos entre procesos. No se necesita configurar cron en el host.
 
 ## Requisitos
 

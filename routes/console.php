@@ -4,8 +4,10 @@ use App\Overleaf\AdministrationFailure;
 use App\Overleaf\AdminPolicy;
 use App\Overleaf\Reader;
 use App\Overleaf\UserAdministration;
+use App\Services\ScheduledInvitations;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('manager:check', function () {
     try {
@@ -43,3 +45,12 @@ Artisan::command('manager:check-ssh', function () {
 
     return 0;
 })->purpose('Comprobar la integración SSH sin modificar cuentas ni proyectos');
+
+Artisan::command('manager:sync-invitations', function () {
+    $result = app(ScheduledInvitations::class)->run();
+    $this->info('Verificadas: '.$result['checked'].'. Invitaciones enviadas: '.$result['sent'].'. Fallos: '.$result['failed'].'.');
+
+    return $result['failed'] ? 1 : 0;
+})->purpose('Verificar las planillas programadas y enviar invitaciones pendientes');
+
+Schedule::command('manager:sync-invitations')->everyMinute()->withoutOverlapping(30);
