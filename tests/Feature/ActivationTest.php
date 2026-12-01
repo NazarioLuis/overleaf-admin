@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
 use Mockery;
+use MongoDB\BSON\Document;
 use MongoDB\BSON\ObjectId;
 use MongoDB\BSON\UTCDateTime;
 use Tests\TestCase;
@@ -52,7 +53,7 @@ final class ActivationTest extends TestCase
             $this->assertSame(1, $lookup['pipeline'][2]['$limit']);
             $this->assertSame(['$in' => ['pending', 'expired', 'blocked']], $pipeline[5]['$match']['_activation_state']);
             $this->assertSame(25, $pipeline[6]['$facet']['items'][1]['$skip']);
-            $this->assertSame('ana\\.test', $pipeline[0]['$match']['$or'][0]['email']->getPattern());
+            $this->assertSame('ana\\.test', $pipeline[0]['$match']->{'$or'}[0]['email']->getPattern());
 
             return true;
         }))->andReturn([['items' => [['_id' => new ObjectId(self::TARGET), 'email' => 'target@example.test', 'first_name' => 'Destino', 'loginCount' => 0, '_activation_state' => 'expired', '_activation' => ['expiresAt' => new UTCDateTime(now()->subDay())]]], 'total' => [['count' => 60]]]]);
@@ -66,6 +67,21 @@ final class ActivationTest extends TestCase
             ['_id' => new ObjectId, 'email' => 'unknown@example.test', '_activation_state' => 'unknown'],
         ], 'total' => [['count' => 2]]]]);
         $this->get('/usuarios/activaciones')->assertOk()->assertSee('Usado o invalidado')->assertSee('Con acceso registrado')->assertSee('Sin información del enlace')->assertSee('Sin información de acceso');
+    }
+
+    public function test_empty_activation_search_encodes_match_as_bson_document(): void
+    {
+        app(Reader::class)->shouldReceive('aggregate')->once()->with('users', Mockery::on(function ($pipeline) {
+            $bson = Document::fromPHP(['pipeline' => $pipeline]);
+            $document = json_decode($bson->toCanonicalExtendedJSON());
+            $broken = json_decode(Document::fromPHP(['stage' => ['$match' => []]])->toCanonicalExtendedJSON());
+            $this->assertIsArray($broken->stage->{'$match'});
+            $this->assertInstanceOf(\stdClass::class, $document->pipeline[0]->{'$match'});
+            $this->assertSame([], get_object_vars($document->pipeline[0]->{'$match'}));
+
+            return true;
+        }))->andReturn([]);
+        $this->get('/usuarios/activaciones')->assertOk()->assertSee('Sin usuarios coincidentes');
     }
 
     public function test_resend_confirms_only_email_and_supports_thirty_day_link(): void

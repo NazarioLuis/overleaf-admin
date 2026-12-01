@@ -20,7 +20,8 @@ final class ActivationCatalog
             $match['$or'] = [['email' => $pattern], ['first_name' => $pattern], ['last_name' => $pattern]];
         }
         $pipeline = [
-            ['$match' => $match],
+            // An empty PHP array encodes as a BSON array; $match requires a document.
+            ['$match' => (object) $match],
             ['$project' => ['email' => 1, 'first_name' => 1, 'last_name' => 1, 'lastLoggedIn' => 1, 'loginCount' => 1, 'suspended' => 1, 'holdingAccount' => 1]],
             ['$lookup' => ['from' => 'tokens', 'let' => ['userId' => ['$toString' => '$_id'], 'email' => '$email'], 'pipeline' => [
                 ['$match' => ['use' => 'password', '$expr' => ['$and' => [['$eq' => ['$data.user_id', '$$userId']], ['$eq' => ['$data.email', '$$email']]]]]],
