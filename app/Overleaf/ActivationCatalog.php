@@ -8,7 +8,7 @@ use MongoDB\BSON\UTCDateTime;
 
 final class ActivationCatalog
 {
-    public const LABELS = ['pending' => 'Sin uso registrado · vigente', 'expired' => 'Sin uso registrado · caducado', 'blocked' => 'Sin uso registrado · límite de consultas', 'consumed' => 'Usado o invalidado', 'unknown' => 'Sin información del enlace'];
+    public const LABELS = ['activated' => 'Activado', 'pending' => 'Sin uso registrado · vigente', 'expired' => 'Sin uso registrado · caducado', 'blocked' => 'Sin uso registrado · límite de consultas', 'consumed' => 'Usado o invalidado', 'unknown' => 'Sin información del enlace'];
 
     public function __construct(private Reader $db) {}
 
@@ -43,6 +43,7 @@ final class ActivationCatalog
             ], 'as' => '_links']],
             ['$set' => ['_activation' => ['$arrayElemAt' => ['$_links', 0]]]],
             ['$set' => ['_activation_state' => ['$switch' => ['branches' => [
+                ['case' => '$_account_activated', 'then' => 'activated'],
                 ['case' => ['$eq' => [['$type' => '$_activation'], 'missing']], 'then' => 'unknown'],
                 ['case' => ['$ne' => [['$type' => '$_activation.usedAt'], 'missing']], 'then' => 'consumed'],
                 ['case' => ['$ne' => [['$type' => '$_activation.expiresAt'], 'date']], 'then' => 'unknown'],
@@ -64,7 +65,14 @@ final class ActivationCatalog
         ]];
         $result = $this->db->aggregate('users', $pipeline)[0] ?? [];
 
-        $items = array_map(fn ($user) => array_replace($user, ['_account_activated' => self::activated($user)]), $result['items'] ?? []);
+        $items = array_map(function ($user) {
+            $user['_account_activated'] = self::activated($user);
+            if ($user['_account_activated']) {
+                $user['_activation_state'] = 'activated';
+            }
+
+            return $user;
+        }, $result['items'] ?? []);
 
         return (new LengthAwarePaginator($items, $result['total'][0]['count'] ?? 0, 25, $page, ['path' => request()->url()]))->appends($filters);
     }

@@ -146,3 +146,9 @@ La pantalla de activaciones incorpora Estado de activación y su filtro, separad
 La agregación calcula la evidencia a partir de los campos del usuario antes de filtrar y paginar; puede combinarse con el filtro del último enlace. Se conserva la conversión a documento BSON del filtro vacío. No se cambia MongoDB ni el proceso de envío de enlaces.
 
 Validación: 132 pruebas PHP y 712 aserciones. Casos nuevos prueban evidencia de acceso con todos los estados del enlace, datos ausentes o inválidos, usuario previamente activado con un token nuevo pendiente, filtro combinado y conservación de parámetros en paginación, además de BSON válido. Blade y Pint correctos. Una ejecución simultánea de pruebas y compilación de vistas produjo bloqueos de archivos temporales en Windows; la suite completa se volvió a ejecutar de forma secuencial y pasó. Los lectores MongoDB siguen simulados: resta validar la consulta en el servidor real.
+
+## Estado de activación único (01/12/2026)
+
+La tabla elimina la columna Último enlace y unifica la presentación en Estado de activación. La evidencia de acceso tiene prioridad en la agregación, antes de aplicar filtros y paginación: una cuenta activada queda clasificada como activated aunque exista un token posterior vigente, caducado o sin usar. Para ella se ocultan las fechas y consultas del token. Los filtros de enlaces sin usar y caducados ya no incluyen las cuentas activadas. Se mantiene la consulta del resto de estados para cuentas sin evidencia de activación y la suspensión como información independiente.
+
+Validación: 132 pruebas PHP y 714 aserciones. La regresión verifica la prioridad de activated en el cálculo MongoDB, la clasificación de un usuario con acceso previo y token nuevo, la ausencia de la columna contradictoria y del nuevo vencimiento en su fila, además de los filtros combinados. Pint, compilación Blade y git diff --check correctos. MongoDB continúa simulado y resta la comprobación en la instalación real.

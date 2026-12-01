@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Auth\OverleafAdmin;
 use App\Overleaf\ActivationCatalog;
+use App\Overleaf\Catalog;
 use App\Overleaf\Reader;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -101,21 +102,22 @@ final class ActivationTest extends TestCase
         app(Reader::class)->shouldReceive('aggregate')->andReturn([['items' => [
             ['_id' => new ObjectId, 'email' => 'activated@example.test', 'loginCount' => 3, '_activation_state' => 'pending', '_activation' => ['createdAt' => new UTCDateTime, 'expiresAt' => new UTCDateTime(now()->addDays(7))]],
         ], 'total' => [['count' => 1]]]]);
-        $this->get('/usuarios/activaciones')->assertOk()->assertSee('>Activado</span>', false)->assertSee('Sin uso registrado')->assertViewHas('users', fn ($users) => $users[0]['_account_activated'] === true);
+        $this->get('/usuarios/activaciones')->assertOk()->assertSee('>Activado</span>', false)->assertDontSee('<th>Último enlace</th>', false)->assertDontSee(Catalog::date(new UTCDateTime(now()->addDays(7))))->assertViewHas('users', fn ($users) => $users[0]['_account_activated'] === true && $users[0]['_activation_state'] === 'activated');
     }
 
     public function test_account_filter_applies_before_pagination_and_preserves_link_filter(): void
     {
         app(Reader::class)->shouldReceive('aggregate')->once()->with('users', Mockery::on(function ($pipeline) {
             $this->assertSame(['_account_activated' => true], $pipeline[5]['$match']);
-            $this->assertSame('pending', $pipeline[6]['$match']['_activation_state']);
+            $this->assertSame('activated', $pipeline[6]['$match']['_activation_state']);
+            $this->assertSame(['case' => '$_account_activated', 'then' => 'activated'], $pipeline[4]['$set']['_activation_state']['$switch']['branches'][0]);
             $this->assertArrayHasKey('_account_activated', $pipeline[1]['$project']);
             $bson = json_decode(Document::fromPHP(['pipeline' => $pipeline])->toCanonicalExtendedJSON());
             $this->assertInstanceOf(\stdClass::class, $bson->pipeline[0]->{'$match'});
 
             return true;
         }))->andReturn([['items' => [], 'total' => [['count' => 60]]]]);
-        $this->get('/usuarios/activaciones?account=activated&activation=pending')->assertOk()->assertSee('account=activated', false)->assertSee('activation=pending', false);
+        $this->get('/usuarios/activaciones?account=activated&activation=activated')->assertOk()->assertSee('account=activated', false)->assertSee('activation=activated', false);
         $this->getJson('/usuarios/activaciones?account[$ne]=x')->assertUnprocessable();
     }
 
