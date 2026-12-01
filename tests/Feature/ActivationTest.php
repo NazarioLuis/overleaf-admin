@@ -59,7 +59,7 @@ final class ActivationTest extends TestCase
 
             return true;
         }))->andReturn([['items' => [['_id' => new ObjectId(self::TARGET), 'email' => 'target@example.test', 'first_name' => 'Destino', 'loginCount' => 0, '_activation_state' => 'expired', '_activation' => ['expiresAt' => new UTCDateTime(now()->subDay())]]], 'total' => [['count' => 60]]]]);
-        $this->get('/usuarios/activaciones?activation=unused&search=ana.test&page=2')->assertOk()->assertSee('Sin uso registrado')->assertSee('caducado')->assertSee('Sin inicios de sesión registrados')->assertSee('Reenviar enlace')->assertSee('activation=unused', false);
+        $this->get('/usuarios/activaciones?activation=unused&search=ana.test&page=2')->assertOk()->assertSee('Sin uso registrado')->assertSee('caducado')->assertSee('sin inicios de sesión registrados')->assertSee('Reenviar enlace')->assertSee('activation=unused', false);
     }
 
     public function test_used_label_is_honest_and_missing_data_is_not_called_expired(): void
@@ -68,7 +68,7 @@ final class ActivationTest extends TestCase
             ['_id' => new ObjectId, 'email' => 'used@example.test', '_activation_state' => 'consumed', 'loginCount' => 1],
             ['_id' => new ObjectId, 'email' => 'unknown@example.test', '_activation_state' => 'unknown'],
         ], 'total' => [['count' => 2]]]]);
-        $this->get('/usuarios/activaciones')->assertOk()->assertSee('Usado o invalidado')->assertSee('Con acceso registrado')->assertSee('Sin información del enlace')->assertSee('Sin información de acceso');
+        $this->get('/usuarios/activaciones')->assertOk()->assertDontSee('used@example.test')->assertSee('Sin información del enlace')->assertViewHas('users', fn ($users) => count($users) === 1);
     }
 
     public function test_empty_activation_search_encodes_match_as_bson_document(): void
@@ -79,7 +79,8 @@ final class ActivationTest extends TestCase
             $broken = json_decode(Document::fromPHP(['stage' => ['$match' => []]])->toCanonicalExtendedJSON());
             $this->assertIsArray($broken->stage->{'$match'});
             $this->assertInstanceOf(\stdClass::class, $document->pipeline[0]->{'$match'});
-            $this->assertSame([], get_object_vars($document->pipeline[0]->{'$match'}));
+            $this->assertSame(true, $document->pipeline[0]->{'$match'}->suspended->{'$ne'});
+            $this->assertObjectHasProperty('$expr', $document->pipeline[0]->{'$match'});
 
             return true;
         }))->andReturn([]);
@@ -102,23 +103,25 @@ final class ActivationTest extends TestCase
         app(Reader::class)->shouldReceive('aggregate')->andReturn([['items' => [
             ['_id' => new ObjectId, 'email' => 'activated@example.test', 'loginCount' => 3, '_activation_state' => 'pending', '_activation' => ['createdAt' => new UTCDateTime, 'expiresAt' => new UTCDateTime(now()->addDays(7))]],
         ], 'total' => [['count' => 1]]]]);
-        $this->get('/usuarios/activaciones')->assertOk()->assertSee('>Activado</span>', false)->assertDontSee('<th>Último enlace</th>', false)->assertDontSee(Catalog::date(new UTCDateTime(now()->addDays(7))))->assertViewHas('users', fn ($users) => $users[0]['_account_activated'] === true && $users[0]['_activation_state'] === 'activated');
+        $this->get('/usuarios/activaciones')->assertOk()->assertDontSee('activated@example.test')->assertDontSee(Catalog::date(new UTCDateTime(now()->addDays(7))))->assertViewHas('users', fn ($users) => count($users) === 0);
     }
 
     public function test_account_filter_applies_before_pagination_and_preserves_link_filter(): void
     {
         app(Reader::class)->shouldReceive('aggregate')->once()->with('users', Mockery::on(function ($pipeline) {
-            $this->assertSame(['_account_activated' => true], $pipeline[5]['$match']);
-            $this->assertSame('activated', $pipeline[6]['$match']['_activation_state']);
-            $this->assertSame(['case' => '$_account_activated', 'then' => 'activated'], $pipeline[4]['$set']['_activation_state']['$switch']['branches'][0]);
+            $this->assertSame(['$not' => [ActivationCatalog::activationExpression()]], $pipeline[0]['$match']->{'$expr'});
+            $this->assertSame(['$ne' => true], $pipeline[0]['$match']->suspended);
+            $this->assertSame(['$ne' => true], $pipeline[0]['$match']->holdingAccount);
+            $this->assertSame('pending', $pipeline[5]['$match']['_activation_state']);
             $this->assertArrayHasKey('_account_activated', $pipeline[1]['$project']);
             $bson = json_decode(Document::fromPHP(['pipeline' => $pipeline])->toCanonicalExtendedJSON());
             $this->assertInstanceOf(\stdClass::class, $bson->pipeline[0]->{'$match'});
 
             return true;
         }))->andReturn([['items' => [], 'total' => [['count' => 60]]]]);
-        $this->get('/usuarios/activaciones?account=activated&activation=activated')->assertOk()->assertSee('account=activated', false)->assertSee('activation=activated', false);
-        $this->getJson('/usuarios/activaciones?account[$ne]=x')->assertUnprocessable();
+        $this->get('/usuarios/activaciones?activation=pending')->assertOk()->assertSee('activation=pending', false);
+        $this->get('/usuarios/activaciones?activation=activated')->assertRedirect(route('users', ['state' => 'regular']));
+        $this->getJson('/usuarios/activaciones?activation[$ne]=x')->assertUnprocessable();
     }
 
     public function test_resend_confirms_only_email_and_supports_thirty_day_link(): void

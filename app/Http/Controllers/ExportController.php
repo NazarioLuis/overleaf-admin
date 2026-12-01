@@ -20,7 +20,7 @@ final class ExportController extends Controller
 
     private function row(array $user): array
     {
-        $state = ! empty($user['_deleted']) ? 'Eliminado' : (! empty($user['suspended']) ? 'Suspendido' : (! empty($user['holdingAccount']) ? 'Cuenta de espera' : 'Activo'));
+        $state = Catalog::STATE_LABELS[Catalog::userState($user)];
 
         return [(string) $user['_id'], trim(($user['first_name'] ?? '').' '.($user['last_name'] ?? '')), $user['email'] ?? '', ! empty($user['isAdmin']) ? 'Sí' : 'No', $state, Catalog::date($user['signUpDate'] ?? null), Catalog::date($user['lastLoggedIn'] ?? null), Catalog::date($user['lastActive'] ?? null)];
     }

@@ -11,7 +11,26 @@ use MongoDB\BSON\UTCDateTime;
 
 final class Catalog
 {
-    public const USER_FIELDS = ['_id' => 1, 'email' => 1, 'first_name' => 1, 'last_name' => 1, 'isAdmin' => 1, 'holdingAccount' => 1, 'suspended' => 1, 'signUpDate' => 1, 'lastLoggedIn' => 1, 'lastActive' => 1, 'role' => 1];
+    public const USER_FIELDS = ['_id' => 1, 'email' => 1, 'first_name' => 1, 'last_name' => 1, 'isAdmin' => 1, 'holdingAccount' => 1, 'suspended' => 1, 'signUpDate' => 1, 'lastLoggedIn' => 1, 'lastActive' => 1, 'loginCount' => 1, 'role' => 1];
+
+    public const STATE_LABELS = ['regular' => 'Activo', 'pending' => 'Pendiente de activación', 'suspended' => 'Suspendido', 'holding' => 'Cuenta de espera', 'deleted' => 'Eliminado'];
+
+    public const STATE_COLORS = ['regular' => 'success', 'pending' => 'warning', 'suspended' => 'danger', 'holding' => 'info', 'deleted' => 'neutral'];
+
+    public static function userState(array $user): string
+    {
+        if (! empty($user['_deleted'])) {
+            return 'deleted';
+        }
+        if (! empty($user['suspended'])) {
+            return 'suspended';
+        }
+        if (! empty($user['holdingAccount'])) {
+            return 'holding';
+        }
+
+        return ActivationCatalog::activated($user) ? 'regular' : 'pending';
+    }
 
     public const PROJECT_FIELDS = ['_id' => 1, 'name' => 1, 'owner_ref' => 1, 'lastUpdated' => 1, 'lastOpened' => 1, 'collaberator_refs' => 1, 'readOnly_refs' => 1, 'reviewer_refs' => 1, 'tokenAccessReadAndWrite_refs' => 1, 'tokenAccessReadOnly_refs' => 1, 'active' => 1, 'trashed' => 1];
 
@@ -90,9 +109,11 @@ final class Catalog
         }
         if (($filters['state'] ?? '') === 'holding') {
             $filter['holdingAccount'] = true;
-        } elseif (($filters['state'] ?? '') === 'regular') {
+            $filter['suspended'] = ['$ne' => true];
+        } elseif (in_array($filters['state'] ?? '', ['regular', 'pending'], true)) {
             $filter['holdingAccount'] = ['$ne' => true];
             $filter['suspended'] = ['$ne' => true];
+            $filter['$expr'] = $filters['state'] === 'regular' ? ActivationCatalog::activationExpression() : ['$not' => [ActivationCatalog::activationExpression()]];
         } elseif (($filters['state'] ?? '') === 'suspended') {
             $filter['suspended'] = true;
         }
@@ -277,7 +298,7 @@ final class Catalog
     {
         $since = new UTCDateTime(now()->subDays(30));
         $cards = [];
-        foreach (['Usuarios activos' => ['users', ['holdingAccount' => ['$ne' => true], 'suspended' => ['$ne' => true]]], 'Administradores' => ['users', ['isAdmin' => true]], 'Usuarios eliminados' => ['deletedUsers', []], 'Proyectos presentes' => ['projects', []], 'Proyectos eliminados' => ['deletedProjects', []], 'Invitaciones vigentes' => ['projectInvites', ['expires' => ['$gt' => new UTCDateTime(now())]]], 'Registros en 30 días' => ['users', ['signUpDate' => ['$gte' => $since]]], 'Actividad en 30 días' => ['users', ['lastActive' => ['$gte' => $since]]]] as $label => [$collection, $filter]) {
+        foreach (['Usuarios activos' => ['users', $this->userFilter(['state' => 'regular'])], 'Administradores' => ['users', ['isAdmin' => true]], 'Usuarios eliminados' => ['deletedUsers', []], 'Proyectos presentes' => ['projects', []], 'Proyectos eliminados' => ['deletedProjects', []], 'Invitaciones vigentes' => ['projectInvites', ['expires' => ['$gt' => new UTCDateTime(now())]]], 'Registros en 30 días' => ['users', ['signUpDate' => ['$gte' => $since]]], 'Actividad en 30 días' => ['users', ['lastActive' => ['$gte' => $since]]]] as $label => [$collection, $filter]) {
             $cards[$label] = $this->db->count($collection, $filter);
         }
         $monthly = $this->db->aggregate('users', [

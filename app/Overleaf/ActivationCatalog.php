@@ -8,7 +8,7 @@ use MongoDB\BSON\UTCDateTime;
 
 final class ActivationCatalog
 {
-    public const LABELS = ['activated' => 'Activado', 'pending' => 'Sin uso registrado · vigente', 'expired' => 'Sin uso registrado · caducado', 'blocked' => 'Sin uso registrado · límite de consultas', 'consumed' => 'Usado o invalidado', 'unknown' => 'Sin información del enlace'];
+    public const LABELS = ['pending' => 'Enlace vigente', 'expired' => 'Enlace caducado', 'blocked' => 'Límite de consultas', 'consumed' => 'Enlace usado o invalidado', 'unknown' => 'Sin información del enlace'];
 
     public function __construct(private Reader $db) {}
 
@@ -20,9 +20,17 @@ final class ActivationCatalog
             || ($user['lastLoggedIn'] ?? null) instanceof UTCDateTime;
     }
 
+    public static function activationExpression(): array
+    {
+        return ['$or' => [
+            ['$gt' => [['$cond' => [['$isNumber' => '$loginCount'], '$loginCount', 0]], 0]],
+            ['$eq' => [['$type' => '$lastLoggedIn'], 'date']],
+        ]];
+    }
+
     public function users(array $filters): LengthAwarePaginator
     {
-        $match = [];
+        $match = ['suspended' => ['$ne' => true], 'holdingAccount' => ['$ne' => true], '$expr' => ['$not' => [self::activationExpression()]]];
         if ($search = trim($filters['search'] ?? '')) {
             $pattern = new Regex(preg_quote($search), 'i');
             $match['$or'] = [['email' => $pattern], ['first_name' => $pattern], ['last_name' => $pattern]];
@@ -31,10 +39,7 @@ final class ActivationCatalog
             // An empty PHP array encodes as a BSON array; $match requires a document.
             ['$match' => (object) $match],
             ['$project' => ['email' => 1, 'first_name' => 1, 'last_name' => 1, 'lastLoggedIn' => 1, 'loginCount' => 1, 'suspended' => 1, 'holdingAccount' => 1,
-                '_account_activated' => ['$or' => [
-                    ['$gt' => [['$cond' => [['$isNumber' => '$loginCount'], '$loginCount', 0]], 0]],
-                    ['$eq' => [['$type' => '$lastLoggedIn'], 'date']],
-                ]],
+                '_account_activated' => self::activationExpression(),
             ]],
             ['$lookup' => ['from' => 'tokens', 'let' => ['userId' => ['$toString' => '$_id'], 'email' => '$email'], 'pipeline' => [
                 ['$match' => ['use' => 'password', '$expr' => ['$and' => [['$eq' => ['$data.user_id', '$$userId']], ['$eq' => ['$data.email', '$$email']]]]]],
@@ -43,7 +48,6 @@ final class ActivationCatalog
             ], 'as' => '_links']],
             ['$set' => ['_activation' => ['$arrayElemAt' => ['$_links', 0]]]],
             ['$set' => ['_activation_state' => ['$switch' => ['branches' => [
-                ['case' => '$_account_activated', 'then' => 'activated'],
                 ['case' => ['$eq' => [['$type' => '$_activation'], 'missing']], 'then' => 'unknown'],
                 ['case' => ['$ne' => [['$type' => '$_activation.usedAt'], 'missing']], 'then' => 'consumed'],
                 ['case' => ['$ne' => [['$type' => '$_activation.expiresAt'], 'date']], 'then' => 'unknown'],
@@ -51,9 +55,6 @@ final class ActivationCatalog
                 ['case' => ['$gte' => [['$ifNull' => ['$_activation.peekCount', 0]], 4]], 'then' => 'blocked'],
             ], 'default' => 'pending']]]],
         ];
-        if (($filters['account'] ?? '') !== '') {
-            $pipeline[] = ['$match' => ['_account_activated' => $filters['account'] === 'activated']];
-        }
         $state = $filters['activation'] ?? '';
         if ($state !== '') {
             $pipeline[] = ['$match' => ['_activation_state' => $state === 'unused' ? ['$in' => ['pending', 'expired', 'blocked']] : $state]];
@@ -65,14 +66,7 @@ final class ActivationCatalog
         ]];
         $result = $this->db->aggregate('users', $pipeline)[0] ?? [];
 
-        $items = array_map(function ($user) {
-            $user['_account_activated'] = self::activated($user);
-            if ($user['_account_activated']) {
-                $user['_activation_state'] = 'activated';
-            }
-
-            return $user;
-        }, $result['items'] ?? []);
+        $items = array_values(array_filter($result['items'] ?? [], fn ($user) => Catalog::userState($user) === 'pending'));
 
         return (new LengthAwarePaginator($items, $result['total'][0]['count'] ?? 0, 25, $page, ['path' => request()->url()]))->appends($filters);
     }

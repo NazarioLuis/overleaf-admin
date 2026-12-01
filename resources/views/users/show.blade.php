@@ -7,6 +7,7 @@
         </div>
     @endif
     <p><a href="{{ route('projects', ['user' => (string) $user['_id'], 'membership' => 'owner']) }}">Ver proyectos de este usuario →</a></p>
+    <p>Estado: <x-user-state :user="$user" /></p>
     <a href="{{ route('users') }}">← Volver a usuarios</a><div class="page-heading"><div><p class="eyebrow">FICHA DE USUARIO</p><h1>{{ trim(($user['first_name'] ?? '').' '.($user['last_name'] ?? '')) ?: 'Sin nombre' }}</h1><p class="muted">{{ $user['email'] ?? '' }}</p></div><span class="pill">{{ !empty($user['isAdmin']) ? 'Administrador' : 'Usuario' }}</span></div>
     <div class="stats-grid three"><article class="stat-card"><span>Fecha de registro</span><b>{{ \App\Overleaf\Catalog::date($user['signUpDate'] ?? null) }}</b></article><article class="stat-card"><span>Último acceso</span><b>{{ \App\Overleaf\Catalog::date($user['lastLoggedIn'] ?? null) }}</b></article><article class="stat-card"><span>Última actividad</span><b>{{ \App\Overleaf\Catalog::date($user['lastActive'] ?? null) }}</b></article></div>
     <section class="panel">

@@ -15,7 +15,7 @@ final class UserFilters extends FormRequest
     {
         return [
             'search' => 'nullable|string|max:120', 'role' => 'nullable|in:admin,user',
-            'state' => 'nullable|in:regular,holding,suspended,deleted', 'from' => 'nullable|date_format:Y-m-d',
+            'state' => 'nullable|in:regular,pending,holding,suspended,deleted', 'from' => 'nullable|date_format:Y-m-d',
             'until' => ['nullable', 'date_format:Y-m-d', ...($this->input('from') ? ['after_or_equal:from'] : [])],
         ];
     }

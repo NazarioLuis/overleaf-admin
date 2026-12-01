@@ -6,6 +6,9 @@
 @theme { --font-sans: 'Segoe UI', ui-sans-serif, system-ui, sans-serif; }
 @layer components {
     .pill.warning { background: #fff2de; color: #94651b; }
+    .pill.success { background: #e7f4eb; color: #21643a; }
+    .pill.danger { background: #fce8e6; color: #a12622; }
+    .pill.info { background: #e8effb; color: #28558c; }
 }
 @layer base {
     * { box-sizing: border-box; }
